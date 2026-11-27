@@ -9,6 +9,7 @@ import { createMainWindow } from './window'
 import { registerWindowControls } from './window-controls'
 import { createTray } from './tray'
 import { acquireSingleInstanceLock } from './single-instance'
+import { createElectronCredentialVault } from './repository-token-vault'
 
 let mainWindow: BrowserWindow | null = null
 // Module-level reference keeps the tray icon from being garbage-collected.
@@ -74,6 +75,7 @@ if (singleInstance.status !== 'primary') {
       version: app.getVersion(),
       platform: process.platform,
       dataDir: app.getPath('userData'),
+      credentialVault: createElectronCredentialVault(),
       // Built next to the main bundle by `build:web` (out/web; inside app.asar when packaged).
       webRoot: join(__dirname, '../web')
     })

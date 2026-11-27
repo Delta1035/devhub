@@ -23,6 +23,7 @@ import {
 } from './mock-data'
 import { mockEvents } from './mock-events'
 import { createMockScheduleApi } from './mock-schedules'
+import { createMockRepositoryApi } from './mock-repositories'
 import {
   mockAddWorkspace,
   mockGetAppInfo,
@@ -365,6 +366,7 @@ export function createMockApi(): DevhubApi {
       ]
     },
     ...scheduleApi,
+    ...createMockRepositoryApi(),
     listEditors: mockListEditors,
     openInEditor: mockOpenInEditor,
     getSystemTerminal: mockGetSystemTerminal,

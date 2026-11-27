@@ -42,6 +42,7 @@ devhub/                        pnpm monorepo
 │       │       ├── health/          运行中脚本的就绪检查：启动中 / 就绪 / 无响应（ADR 0011）
 │       │       ├── history/         运行历史、异常中断恢复与每次运行的持久化日志（ADR 0015）
 │       │       ├── schedules/       定时任务：规则计算、schedules.json 持久化与触发（ADR 0032）
+│       │       ├── repositories/    多平台仓库：平台适配器、同步缓存、绑定/克隆与凭据抽象（ADR 0034）
 │       │       ├── net/             本地端口连通性检测、HTTP 检查
 │       │       └── fs/              文件系统小工具；finder.ts：按候选位置查找已安装程序
 │       ├── preload/           暴露 window.devhub（DevhubApi）、window.devhubEvents（事件订阅）与 window.devhubShell（ShellApi）
@@ -81,6 +82,7 @@ React UI ──> @renderer/api ──> DevhubApi (packages/shared)
 - 移动端导航：`App` 挂载时订阅工作区查询；返回前台时重扫，打开窄屏抽屉时不重复重扫。窄屏项目行只挂载按钮与更多菜单入口，菜单操作在打开时才挂载；宽屏保留右键菜单、更多操作和编辑器按钮（已移除悬浮卡片以避免遮挡与误触）。
 - 窄屏侧栏首次展开时先显示静态骨架，Sheet 的进入动画结束后才挂载真实侧栏；取消展开后仍保留骨架状态，再次打开可继续等待动画。真实侧栏挂载过一次后，后续打开直接显示内容；偏好减少动态效果时立即显示内容。
 - 功能导航布局（#117）：`features/sidebar/sidebar.tsx` 只承载「项目」「批量」「运行中」三个稳定入口及选中态/运行数量提示；项目列表与详情由 `features/projects/project-workspace.tsx` 在右侧内容区组合，批量由 `BatchWorkspace` 自持列表与详情，运行中由 `features/runs/running-workspace.tsx` 展示脚本和批量任务。窄屏抽屉只挂载功能导航，选择入口后关闭，桌面端与远程网页共用同一布局。
+- 仓库导航（#150）：侧栏新增「仓库」入口，`features/repositories/` 提供连接管理、仓库搜索筛选、详情、待办与克隆/绑定流程；远程端只展示只读仓库信息，本地操作通过 `shell` 可用性隐藏。
 - 功能导航与项目列表布局（#120）：桌面端左侧功能导航栏为 56px 紧凑图标栏，保留图标、角标提示与右侧悬浮提示（Tooltip）；项目列表宽度调整（`useResizableWidth`）移入 `features/projects/project-workspace.tsx` 的项目列表区，持久化键为 `devhub.projectListWidth` 并兼容旧键；全局搜索弹窗基于设计令牌统一浅色与暗色模式。
 
 这些边界由 ESLint 强制（见根目录 `eslint.config.mjs`）。
@@ -130,17 +132,21 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 
 ## 领域模型（`packages/shared/src/domain.ts`）
 
-| 概念           | 说明                                                                                                |
-| -------------- | --------------------------------------------------------------------------------------------------- |
-| Project        | 一个被管理的代码目录（已实现，存于 `projects.json`）；由工作区发现的带 `workspaceId`                |
-| Workspace      | 自动发现并同步其中项目的目录：扫描层数、已排除路径；存于 `workspaces.json`（ADR 0018）              |
-| Script         | 可运行命令，来源：npm / maven / gradle / custom / go / python                                       |
-| ProjectScripts | 扫描结果：`status`（ok/missing）、脚本、探测器警告                                                  |
-| Group          | 批量任务：跨项目的脚本列表，并行或串行（带继续条件）；存于 `groups.json`                            |
-| Run            | 终端标签里的一个进程：`script`（识别出的脚本）或 `shell`（交互式终端）；状态、PID、退出码           |
-| `.devhub.yaml` | 项目内可选配置：自定义脚本（ADR 0008），由 `detectors/config-detector.ts` 读取                      |
-| RunHealth      | 运行中脚本的就绪状态：starting / ready / unhealthy，与 Run 分开推送（ADR 0011）                     |
-| RunRecord      | 脚本执行记录：running / finished / interrupted、时间、退出码、是否用户停止；存于 `run-history.json` |
+| 概念                 | 说明                                                                                                |
+| -------------------- | --------------------------------------------------------------------------------------------------- |
+| Project              | 一个被管理的代码目录（已实现，存于 `projects.json`）；由工作区发现的带 `workspaceId`                |
+| Workspace            | 自动发现并同步其中项目的目录：扫描层数、已排除路径；存于 `workspaces.json`（ADR 0018）              |
+| Script               | 可运行命令，来源：npm / maven / gradle / custom / go / python                                       |
+| ProjectScripts       | 扫描结果：`status`（ok/missing）、脚本、探测器警告                                                  |
+| Group                | 批量任务：跨项目的脚本列表，并行或串行（带继续条件）；存于 `groups.json`                            |
+| Run                  | 终端标签里的一个进程：`script`（识别出的脚本）或 `shell`（交互式终端）；状态、PID、退出码           |
+| `.devhub.yaml`       | 项目内可选配置：自定义脚本（ADR 0008），由 `detectors/config-detector.ts` 读取                      |
+| RunHealth            | 运行中脚本的就绪状态：starting / ready / unhealthy，与 Run 分开推送（ADR 0011）                     |
+| RunRecord            | 脚本执行记录：running / finished / interrupted、时间、退出码、是否用户停止；存于 `run-history.json` |
+| RepositoryConnection | 一个远端平台账号/实例，不含令牌；能力矩阵描述平台支持范围                                           |
+| Repository           | 远端仓库，含平台 remoteId、连接、命名空间与克隆地址；存于 `repositories.json`                       |
+| RepositoryBinding    | 远端仓库与本地 Project 的显式关联，不耦合删除                                                       |
+| WorkItem             | 分配的 Issue、创建的 PR/MR 或请求评审的 PR/MR                                                       |
 
 - 手动置顶：`Project` 与 `Group` 以可选的 `pinnedAt` 随各自 JSON 记录持久化；排序时置顶优先于活动状态与默认顺序。置顶 API 对已鉴权远程客户端开放，并通过 `projects-updated` / `groups-updated` 事件同步各端。
 
@@ -188,7 +194,7 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 ## 事件推送（见 ADR 0004）
 
 - `DevhubEvents.subscribe` 独立于 `DevhubApi`：请求-响应走自动映射的 IPC，推送走 `devhubEventChannel`（主进程 `webContents.send` → preload → `@renderer/api` 的 `events`）。远程端改用 SSE（`GET /api/v1/events`，ADR 0022）。
-- 事件：`run-updated`、`run-removed`、`run-output`（带流偏移量）、`run-health`（就绪状态，ADR 0011）、`history-updated`（历史处理完成，ADR 0015）、`group-updated`（批量任务进度）、`settings-updated`、`projects-updated`（工作区同步改变了项目或扫描结果，ADR 0018）。
+- 事件：`run-updated`、`run-removed`、`run-output`（带流偏移量）、`run-health`（就绪状态，ADR 0011）、`history-updated`（历史处理完成，ADR 0015）、`group-updated`（批量任务进度）、`settings-updated`、`projects-updated`（工作区同步改变了项目或扫描结果，ADR 0018）、`repositories-updated`（连接、同步缓存或本地绑定变化，ADR 0034）。
 - 设置分两处（ADR 0007）：影响 core 行为的存 `settings.json`；纯显示偏好（深色/浅色/跟随系统模式、终端字号等）存 renderer 的 localStorage（`lib/appearance.ts`、`terminal-prefs.ts`）。全局消息与通知总线（`lib/notifications.ts`）统一协调即时 Toast 浮层与顶栏 Bell 通知中心沉淀。组件只用语义 token（`bg-primary`，运行状态用 `success` / `warning` / `info`），不写死颜色。renderer 用事件直接更新 TanStack Query 缓存（`useRunEventsSync`，在 App 挂载一次）。
 - 终端：先订阅再取 `getRunOutput` 快照，用 shared 的 `OutputCursor` 去重拼接；core 中输出按 16 ms 合并后推送。
 - renderer 的 `terminal-sessions.ts` 为每个运行保留一个 xterm 实例（切换标签只移动 DOM 节点，关闭标签时释放）；只有可见终端使用 WebGL。快捷键在 `terminal-keys.ts`，外观偏好（主题、字号、渲染方式）在 `terminal-prefs.ts`。
@@ -202,6 +208,17 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 - `GroupRunState` 可选保存执行配置快照与每步 `reused` 标志，随最近结果持久化。流程状态与实时 Run / RunHealth 独立，停止使用最近执行配置，兼容旧历史（ADR 0006 补充）。
 - 「正在运行的批量任务」由 shared 的 `activeGroups(states, runs)` 从最近执行状态与实时 Run 推导（执行中，或执行结束但步骤的 `runId` 仍未退出），不新增 API；renderer 经 `features/groups/use-active-groups.ts` 用于功能导航运行数量、运行中工作区与脚本行徽标。
 - Windows 使用 NSIS 安装向导，`build/installer.nsh` 的 nsDialogs 目录页在浏览选择时更新输入框、手动输入时预览最终路径，统一规范新选目录为 `devhub` 尾目录，并保留原安装位置及静默升级路径（ADR 0014）。
+
+## 多平台仓库管理（`core/repositories/`，ADR 0034）
+
+- shared 定义 `RepositoryConnection`、`Repository`、`RepositoryBinding`、`RepositoryView`、`RepositoryDetail`、`WorkItem` 与 `Pipeline`；远端仓库不替代本地 `Project`，两者通过绑定关联。
+- `adapters.ts` 注册 GitHub、Gogs、Gitee、Gitea、GitLab；forge 适配器共享实现但保留各平台 API 版本与分页参数，GitLab 独立处理 Namespace/Project、Merge Request 与 Pipeline。
+- `provider-utils.ts` 校验实例地址：github.com 使用公共 API，其他地址要求 HTTPS（回环地址除外），拒绝 URL 内凭据、查询参数与片段。
+- `http-client.ts` 负责 Bearer 请求、分页、超时与无令牌泄漏的错误映射；`repositories.json` 原子保存连接、仓库、绑定、工作项与 Pipeline 缓存。
+- `repository-service.ts` 串行更新每个连接的缓存，读取全部成功后才替换，失败保留旧缓存并记录 `lastError`；远端仓库 ID 以连接内 remoteId 保持稳定。
+- 令牌只由 `repository-token-vault.ts` 经 Electron `safeStorage` 加密保存；core 只依赖 `CredentialVault` 接口，Linux `basic_text` 与不可用安全后端会被拒绝。
+- `clone-project.ts` 使用无 shell 的 git argv 和临时目录原子落地；HTTPS 令牌通过 `GIT_ASKPASS` 与子进程环境传入，不写入 URL、命令行或普通 JSON。克隆成功后注册本地项目并建立绑定。
+- `DevhubApi` 的仓库查看方法可远程访问；连接、断开、克隆、绑定和解绑为 `local`。renderer 在远程端隐藏本地入口。
 
 ## 安全
 
