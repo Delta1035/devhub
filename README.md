@@ -43,7 +43,7 @@ Runs on Windows and Linux (Ubuntu / X11). The UI is currently in Chinese.
 - **Workspaces**: point DevHub at a code folder and it discovers the projects inside, keeps the list in sync, and floats active or pinned projects to the top
 - **Runs and logs**: start / stop / restart, stopping the whole process tree; one terminal tab per run with interactive input, search, copy/paste and clickable links
 - **Ports and health checks**: infers ports from commands, names processes holding a port and can stop them before starting a service; running scripts show starting / ready / unresponsive
-- **Batch tasks**: combine scripts across projects and start them in parallel or in sequence; a sequential step can wait for a successful exit, a text (or regex) in the output, an open port, an HTTP 2xx or a fixed delay, and a failure stops the remaining steps with a reason
+- **Batch tasks**: combine scripts across projects and start them in parallel or in sequence; each step is one-shot or persistent, waiting for a successful exit or for output, port, HTTP or a fixed delay to signal readiness, and a failure stops the remaining steps with a reason
 - **Scheduled tasks (since v1.11.0)**: run a script or a batch task once, daily, weekly, at a fixed interval or by a 5-field Cron expression; skip or stop-and-restart when the target is already running. Schedules run only while DevHub is open.
 - **Run history**: the last 20 runs of each script, with their logs, survive a DevHub restart
 - **Project terminals**: open bash / PowerShell / cmd or a custom shell in the project directory

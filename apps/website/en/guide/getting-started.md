@@ -33,7 +33,7 @@ Removing a project that belongs to a workspace excludes it from later scans; you
 
 1. Click a script's run button. Its output appears in a terminal tab in the panel below, where you can type input, search and click links.
 2. The script row shows the port the script uses and its health:
-   - **starting** until its ports accept connections (or its [health path](./devhub-yaml#health-checks) answers 2xx),
+   - **starting** until its readiness check passes (ports open, [health probe](./devhub-yaml#health-checks) answers 2xx, output matches, or the alive window of 2000 ms elapses for a script without ports),
    - **ready** while checks pass,
    - **unresponsive** after three failed checks in a row.
 3. Stopping a script ends its whole process tree, including servers started by a wrapper such as `mvnw` or `pnpm`.
