@@ -26,7 +26,7 @@ scripts:
 | `description`        | 否   | 显示在脚本名旁边。                                                                        |
 | `port`               | 否   | 脚本监听的端口，用于启动前端口冲突提示和健康检查。                                        |
 | `ports`              | 否   | 多个端口，例如 `[8081, 8082]`。`port` 与 `ports` 二选一。                                 |
-| `health`             | 否   | 以 `/` 开头的 HTTP 路径，返回 2xx 才算就绪，见下文。                                      |
+| `health`             | 否   | HTTP 路径字符串或探针对象（`ports` / `http` / `output` / `alive`），见下文。              |
 | `portConflictPolicy` | 否   | 端口冲突时的策略：`error`（报告冲突，默认）或 `terminate`（先结束占用者再启动），见下文。 |
 
 脚本名最长 60 个字符。未知的键会报错而不是被忽略，拼错成 `comand` 不会悄悄失效。
@@ -45,7 +45,7 @@ scripts:
 
 ## 端口
 
-没有写 `port` 或 `ports` 时，DevHub 从命令中推断端口（如 `--port 3000`，或常见工具的默认端口）。推断不对或推断不出时写上 `port`；没有端口的脚本只显示「运行中」，没有健康状态。
+没有写 `port` 或 `ports` 时，DevHub 从命令中推断端口（如 `--port 3000`，或常见工具的默认端口）。推断不对或推断不出时写上 `port`；没有端口的脚本默认应用 `alive` 存活检测（稳定存活 2000ms 即就绪），也可以显式配置 `health` 探针。
 
 ## 端口冲突策略
 
@@ -63,13 +63,15 @@ scripts:
 
 ## 健康检查
 
-默认情况下，脚本的端口全部能连接即为就绪。但端口打开不代表应用已经可用，HTTP 服务可以指定健康检查路径：
+`health` 支持路径字符串和多模态探针对象：
 
-```yaml
-health: /actuator/health
-```
+- 路径字符串（如 `/actuator/health`）：在该脚本首个端口上做 HTTP 检查，返回 2xx 即为就绪；不跟随重定向，跳转到登录页不算健康。
+- `{ type: http, path: string, port?: number }`：请求指定端口（`port` 省略时取脚本首个端口）的 `path`，返回 2xx 即为就绪。
+- `{ type: output, pattern: string, regex?: boolean }`：进程输出匹配 `pattern` 时标记为就绪（`regex: true` 时按正则匹配）。
+- `{ type: ports, ports: number[] }`：指定端口全部可连接时标记为就绪；只看端口时**不发 HTTP 请求**，数据库、gRPC 等非 HTTP 服务不会被误判。
+- `{ type: alive, delayMs?: number }`：进程稳定存活 `delayMs`（默认 `2000` ms，范围 500～30000 ms）时标记为就绪。
 
-DevHub 会请求 `http://localhost:<第一个端口><路径>`，返回 2xx 即为就绪。不跟随重定向，跳转到登录页不算健康。写了 `health` 时必须能确定端口（手写或推断）。
+有已知或推断端口且未显式配置 `health` 时，默认做 `ports` 检查；没有端口且未配置 `health` 时，默认应用 `alive` 检测（2000ms）。`http` 探针在未指定 `port` 且脚本没有已知端口时配置报错；`output` 与 `alive` 探针不需要端口。
 
 ## 错误提示
 
