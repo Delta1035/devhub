@@ -43,7 +43,7 @@ describe('Electron credential vault', () => {
     expect(raw).toContain(Buffer.from('encrypted:secret-token').toString('base64'))
   })
 
-  it('rejects Linux basic_text storage', async () => {
+  it.runIf(process.platform === 'linux')('rejects Linux basic_text storage', async () => {
     electron.backend = 'basic_text'
     const vault = createElectronCredentialVault()
     await expect(vault.set('repository:one', 'secret-token')).rejects.toThrow('不会以明文保存')
