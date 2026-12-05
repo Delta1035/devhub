@@ -55,6 +55,10 @@ export async function cloneRepositoryProject({
     const askpass = await ensureAskpass(dataDir)
     env.GIT_ASKPASS = askpass
     env.DEVHUB_GIT_TOKEN = token
+  } else {
+    // SSH 克隆不需要令牌或 askpass，不继承外部 GIT_ASKPASS / DEVHUB_GIT_TOKEN
+    delete env.GIT_ASKPASS
+    delete env.DEVHUB_GIT_TOKEN
   }
 
   try {
