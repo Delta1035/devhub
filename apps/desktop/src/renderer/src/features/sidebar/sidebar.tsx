@@ -1,8 +1,8 @@
-import { Activity, CalendarClock, FolderKanban, Layers3 } from 'lucide-react'
+import { Activity, CalendarClock, FolderGit2, FolderKanban, Layers3 } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 import { cn } from '@renderer/lib/utils'
 
-export type SidebarView = 'projects' | 'groups' | 'schedules' | 'running'
+export type SidebarView = 'projects' | 'groups' | 'schedules' | 'repositories' | 'running'
 
 interface SidebarProps {
   activeView: SidebarView
@@ -15,6 +15,7 @@ const navigationItems: { view: SidebarView; label: string; icon: typeof FolderKa
   { view: 'projects', label: '项目', icon: FolderKanban },
   { view: 'groups', label: '批量', icon: Layers3 },
   { view: 'schedules', label: '定时', icon: CalendarClock },
+  { view: 'repositories', label: '仓库', icon: FolderGit2 },
   { view: 'running', label: '运行中', icon: Activity }
 ]
 

@@ -61,7 +61,17 @@ export const remoteAccess = {
   openInSystemTerminal: 'local',
   getRemoteState: 'local',
   updateRemoteConfig: 'local',
-  regenerateRemoteToken: 'local'
+  regenerateRemoteToken: 'local',
+  listRepositoryConnections: 'read',
+  connectRepositoryAccount: 'local',
+  disconnectRepositoryAccount: 'local',
+  syncRepositoryAccount: 'read',
+  listRepositories: 'read',
+  getRepositoryDetail: 'read',
+  listRepositoryWorkItems: 'read',
+  cloneRepository: 'local',
+  bindRepository: 'local',
+  unbindRepository: 'local'
 } as const satisfies Record<DevhubApiMethod, RemoteAccess>
 
 export interface RemotePolicy {

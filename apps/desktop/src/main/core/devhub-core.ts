@@ -55,11 +55,16 @@ import {
   settingsFileSchema
 } from './settings/settings-service'
 import { withCustomShells } from './shells/custom-shells'
+import { createLocalApi } from './api/local-api'
+import { createRepositoryApi } from './api/repository-api'
+import { createRepositoryService } from './repositories/repository-service'
+import { createRepositoryStateStore } from './repositories/repository-store'
 import { withPreferredShell } from './shells/prefer-shell'
 import { createShellLocator } from './shells/shell-locator'
 import { createTerminalLocator } from './terminals/terminal-locator'
 import { createSystemTerminalService } from './terminals/terminal-service'
 import { scanWorkspace } from './workspaces/workspace-scanner'
+import type { CredentialVault } from './repositories/types'
 import {
   createWorkspaceService,
   emptyWorkspacesFile,
@@ -73,6 +78,7 @@ export interface CoreEnvironment {
   dataDir: string
   /** The built web app the remote server serves to phones; omitted when there is none. */
   webRoot?: string
+  credentialVault?: CredentialVault
 }
 
 export interface DevhubCore extends DevhubApi, DevhubEvents {
@@ -282,23 +288,28 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
     emit: (event) => events.emit(event)
   })
 
+  const repositories = createRepositoryService({
+    store: createRepositoryStateStore(join(env.dataDir, 'repositories.json')),
+    projects,
+    dataDir: env.dataDir,
+    credentialVault: env.credentialVault,
+    emit: () => events.emit({ type: 'repositories-updated' })
+  })
+  const localApi = createLocalApi({
+    projects,
+    workspaces,
+    editors,
+    systemTerminal,
+    schedules,
+    events
+  })
+
   const api: DevhubApi = {
+    ...createRepositoryApi(repositories),
+    ...localApi,
     async getAppInfo() {
       return { version: env.version, platform: env.platform }
     },
-    listProjects: () => projects.list(),
-    addProject: (path) => projects.add(path),
-    setProjectPinned: async (projectId, pinned) => {
-      const project = await projects.setPinned(projectId, pinned)
-      events.emit({ type: 'projects-updated' })
-      return project
-    },
-    removeProject: (projectId) => workspaces.removeProject(projectId),
-    listWorkspaces: () => workspaces.list(),
-    addWorkspace: (path, depth) => workspaces.add(path, depth),
-    updateWorkspace: (workspaceId, patch) => workspaces.update(workspaceId, patch),
-    removeWorkspace: (workspaceId) => workspaces.remove(workspaceId),
-    rescanWorkspaces: () => workspaces.rescanAll(),
     listScripts: (projectId) => scripts.list(projectId),
     startScript: (projectId, scriptId, options) => runs.start(projectId, scriptId, options),
     checkScriptPorts: async (projectId, scriptId) =>
@@ -341,15 +352,7 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
     startGroup: (groupId) => groupRunner.start(groupId),
     stopGroup: (groupId) => groupRunner.stop(groupId),
     listGroupStates: () => groupRunner.states(),
-    listSchedules: () => schedules.list(),
-    saveSchedule: (input) => schedules.save(input),
-    setScheduleEnabled: (scheduleId, enabled) => schedules.setEnabled(scheduleId, enabled),
-    deleteSchedule: (scheduleId) => schedules.remove(scheduleId),
     runScheduleNow: (scheduleId) => schedules.runNow(scheduleId),
-    listEditors: () => editors.list(),
-    openInEditor: (projectId, editor) => editors.open(projectId, editor),
-    getSystemTerminal: () => systemTerminal.get(),
-    openInSystemTerminal: (projectId) => systemTerminal.open(projectId),
     getRemoteState: () => remote.state(),
     updateRemoteConfig: (patch) => remote.update(patch),
     regenerateRemoteToken: () => remote.regenerateToken()

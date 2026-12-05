@@ -27,6 +27,13 @@ const SettingsPage = lazy(() =>
     default: SettingsPage
   }))
 )
+const RepositoryWorkspace = lazy(() =>
+  import('@renderer/features/repositories/repository-workspace').then(
+    ({ RepositoryWorkspace }) => ({
+      default: RepositoryWorkspace
+    })
+  )
+)
 
 function App(): React.JSX.Element {
   useRunEventsSync()
@@ -40,7 +47,10 @@ function App(): React.JSX.Element {
   const [showSettings, setShowSettings] = useState(false)
   const [activeView, setActiveView] = useState<SidebarView>(() => {
     const stored = localStorage.getItem('devhub.activeView')
-    return stored === 'groups' || stored === 'running' || stored === 'schedules'
+    return stored === 'groups' ||
+      stored === 'running' ||
+      stored === 'schedules' ||
+      stored === 'repositories'
       ? stored
       : 'projects'
   })
@@ -175,6 +185,10 @@ function App(): React.JSX.Element {
               />
             ) : activeView === 'schedules' ? (
               <ScheduleWorkspace />
+            ) : activeView === 'repositories' ? (
+              <Suspense>
+                <RepositoryWorkspace narrow={narrow} onOpenProject={selectProject} />
+              </Suspense>
             ) : (
               <RunningWorkspace
                 onSelectGroup={(groupId) => selectBatch(groupId)}
