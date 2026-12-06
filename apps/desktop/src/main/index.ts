@@ -31,6 +31,7 @@ function showMainWindow(): void {
     mainWindow = createMainWindow(() => !isQuitting && closeAction === 'tray')
     return
   }
+  if (process.env.DEVHUB_E2E_HEADLESS === '1') return
   if (mainWindow.isMinimized()) mainWindow.restore()
   mainWindow.show()
   mainWindow.focus()

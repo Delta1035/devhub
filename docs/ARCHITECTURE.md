@@ -124,6 +124,7 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 - `pnpm check` 包含格式、架构 lint、类型检查和测试；E2E 驱动真实 Electron 构建产物。
 - 主进程在 Electron ready 前不因重复启动提前创建窗口，由正常启动流程在 ready 后显示。Linux 单实例锁失败时，仅清理由本机已退出 PID 持有且链接未被替换的 `SingletonLock` / `SingletonSocket` / `SingletonCookie`，再重试一次；无法恢复时显示启动错误，活实例的重复启动仍只激活原窗口。
 - E2E 从启动起捕获 Electron stdout / stderr；失败或关闭超过 10 秒时保存退出状态与系统进程快照至 `test-results`，随 CI 失败产物上传。诊断不扩大测试超时，也不吞掉活应用的关闭错误。
+- E2E 默认以 `DEVHUB_E2E_HEADLESS=1` 启动：主进程不显示主窗口与手机网页窗口，避免弹窗抢占本机焦点；验证真实窗口可见性的用例用 `launchDevhub({ headless: false })` 显式有界面，`DEVHUB_E2E_HEADLESS=0 pnpm e2e` 可全局临时看界面（#180）。隐藏窗口仍可被 Playwright 驱动并正常截图。
 - CI 的独立依赖审计任务展示全部依赖告警并保存原始 JSON；目前为报告模式，网络或格式错误仍失败（ADR 0012）。
 - 提交信息由 husky `commit-msg` 钩子与 CI `commit-messages` 任务校验（`scripts/commit-msg.mjs`）；`pnpm release` 经 `apps/desktop` 的 `version` 生命周期调用 `scripts/changelog.mjs` 生成 `CHANGELOG.md` 段落，Release 工作流以其作为 Release 正文（ADR 0026）。仓库根的 `scripts/*.mjs` 是零依赖 Node 脚本，测试为同名 `*.test.mjs`（`node --test`，包含在 `pnpm test` 中）。
 - 发版保护：`pnpm release` 先运行 `scripts/release-guard.mjs`，要求当前在 `main`、工作区干净、与 `origin/main` 完全同步，且最新的 `v*` tag 在 HEAD 的历史中，否则报错退出（#63）。发版提交必须落在 main 上，否则 `git describe` 找不到上一个 tag，下一次的 CHANGELOG 会重复列出已发布的提交。

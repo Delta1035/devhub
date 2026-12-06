@@ -25,8 +25,11 @@ export interface DevhubApp {
 interface Fixtures {
   /** Per-test scratch directory holding DevHub's userData and the fixture projects. */
   workDir: string
-  /** Launches DevHub on the test's own userData; call again after `app.close()` to restart. */
-  launchDevhub: () => Promise<DevhubApp>
+  /**
+   * Launches DevHub on the test's own userData; call again after `app.close()` to restart.
+   * Hidden by default; pass `{ headless: false }` for tests that assert real window visibility.
+   */
+  launchDevhub: (options?: { headless?: boolean }) => Promise<DevhubApp>
   /** Creates a project directory with the given files and returns its absolute path. */
   createProject: (name: string, files: Record<string, string>) => Promise<string>
 }
@@ -43,7 +46,7 @@ export const test = base.extend<Fixtures>({
     const launched: ElectronApplication[] = []
     const children: ReturnType<ElectronApplication['process']>[] = []
     const diagnostics: (() => Promise<void>)[] = []
-    await use(async () => {
+    await use(async (options) => {
       const app = await electron.launch({
         args: [
           appDir,
@@ -53,7 +56,7 @@ export const test = base.extend<Fixtures>({
           // GitHub's Ubuntu runners cannot set up Chromium's SUID sandbox.
           ...(process.platform === 'linux' && process.env.CI ? ['--no-sandbox'] : [])
         ],
-        env: electronEnv()
+        env: electronEnv(options?.headless)
       })
       launched.push(app)
       children.push(app.process())
@@ -148,11 +151,16 @@ export const freePort = (): Promise<number> =>
 export const packageJson = (scripts: Record<string, string>): string =>
   JSON.stringify({ name: 'fixture', scripts }, null, 2)
 
-/** VS Code terminals set ELECTRON_RUN_AS_NODE, which would start Electron as plain Node. */
-function electronEnv(): Record<string, string> {
+/**
+ * VS Code terminals set ELECTRON_RUN_AS_NODE, which would start Electron as plain Node.
+ * E2E windows are hidden unless a test opts out or the developer sets DEVHUB_E2E_HEADLESS=0.
+ */
+function electronEnv(headless?: boolean): Record<string, string> {
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined && key !== 'ELECTRON_RUN_AS_NODE') env[key] = value
   }
+  if (headless === undefined) env.DEVHUB_E2E_HEADLESS ??= '1'
+  else env.DEVHUB_E2E_HEADLESS = headless ? '1' : '0'
   return env
 }

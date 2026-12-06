@@ -4,7 +4,8 @@ import { test, expect } from '../support/fixtures'
 
 test('the title bar replaces the system frame and drives the window', async ({ launchDevhub }) => {
   test.skip(process.platform === 'darwin', 'macOS keeps its own traffic-light buttons')
-  const { app, page } = await launchDevhub()
+  // This test asserts real window geometry, so it needs a visible window.
+  const { app, page } = await launchDevhub({ headless: false })
   const windowState = () =>
     app.evaluate(({ BrowserWindow }) => {
       const window = BrowserWindow.getAllWindows()[0]!
@@ -42,4 +43,24 @@ test('the title bar replaces the system frame and drives the window', async ({ l
   await titleBar.getByRole('button', { name: '关闭' }).click()
   await expect.poll(windowState).toMatchObject({ visible: false })
   expect(app.process().exitCode).toBeNull()
+})
+
+test('E2E windows are hidden by default and can opt into being visible', async ({
+  launchDevhub
+}) => {
+  const headless = await launchDevhub()
+  const headlessVisible = () =>
+    headless.app.evaluate(
+      ({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible() ?? false
+    )
+  await expect.poll(headlessVisible).toBe(false)
+  // The same userData lock only allows one instance at a time.
+  await headless.app.close()
+
+  const visible = await launchDevhub({ headless: false })
+  const visibleVisible = () =>
+    visible.app.evaluate(
+      ({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible() ?? false
+    )
+  await expect.poll(visibleVisible).toBe(true)
 })

@@ -30,7 +30,10 @@ export function createMainWindow(shouldHideOnClose: () => boolean): BrowserWindo
   })
 
   installLinuxWindowBoundsGuard(window)
-  window.on('ready-to-show', () => window.show())
+  // E2E runs with every window hidden so it does not disturb the developer's desktop.
+  if (process.env.DEVHUB_E2E_HEADLESS !== '1') {
+    window.on('ready-to-show', () => window.show())
+  }
   publishWindowState(window)
 
   // Closing the window keeps managed processes running; the app lives on in the tray.
