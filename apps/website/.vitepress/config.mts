@@ -12,7 +12,8 @@ function zhSidebar(): DefaultTheme.SidebarItem[] {
         { text: '自定义脚本（.devhub.yaml）', link: '/guide/devhub-yaml' },
         { text: '批量任务', link: '/guide/batch-tasks' },
         { text: '定时任务', link: '/guide/scheduled-tasks' },
-        { text: '手机访问', link: '/guide/remote' }
+        { text: '手机访问', link: '/guide/remote' },
+        { text: '多平台仓库', link: '/guide/repositories' }
       ]
     }
   ]
@@ -44,7 +45,8 @@ function enSidebar(): DefaultTheme.SidebarItem[] {
         { text: 'Custom scripts (.devhub.yaml)', link: '/en/guide/devhub-yaml' },
         { text: 'Batch tasks', link: '/en/guide/batch-tasks' },
         { text: 'Scheduled tasks', link: '/en/guide/scheduled-tasks' },
-        { text: 'Phone access', link: '/en/guide/remote' }
+        { text: 'Phone access', link: '/en/guide/remote' },
+        { text: 'Repository manager', link: '/en/guide/repositories' }
       ]
     }
   ]
