@@ -4,6 +4,7 @@ import {
   bindableProjects,
   cloneDraft,
   repositoryConnectionDraft,
+  repositoryConnectionHint,
   repositoryOverview,
   repositoryQuery,
   selectRepositories
@@ -118,5 +119,37 @@ describe('repository view model', () => {
       parentDirectory: '/tmp',
       protocol: 'https'
     })
+  })
+
+  it('gives every provider actionable connection guidance', () => {
+    const providers = ['github', 'gogs', 'gitee', 'gitea', 'gitlab'] as const
+    for (const provider of providers) {
+      const hint = repositoryConnectionHint(provider)
+      expect(hint.guideUrl).toBe(
+        `https://delta1035.github.io/devhub/guide/repositories#${provider}`
+      )
+      expect(hint.scopes.length).toBeGreaterThan(0)
+      expect(hint.instanceRule.length).toBeGreaterThan(0)
+      expect(hint.steps.length).toBeGreaterThan(0)
+    }
+    expect(repositoryConnectionHint('gogs').tokenUrl).toBe('')
+    expect(repositoryConnectionHint('gitea').tokenUrl).toBe('')
+    expect(repositoryConnectionHint('github').tokenUrl).toBe(
+      'https://github.com/settings/personal-access-tokens/new'
+    )
+  })
+
+  it('derives token pages from self-hosted instance URLs', () => {
+    expect(repositoryConnectionHint('gitea', 'https://git.example.com/').tokenUrl).toBe(
+      'https://git.example.com/user/settings/applications'
+    )
+    expect(repositoryConnectionHint('gogs', 'https://gogs.example.com').tokenUrl).toBe(
+      'https://gogs.example.com/user/settings/applications'
+    )
+    expect(repositoryConnectionHint('gitlab', 'https://gitlab.example.com/').tokenUrl).toBe(
+      'https://gitlab.example.com/-/user_settings/personal_access_tokens'
+    )
+    expect(repositoryConnectionHint('gitea', 'file:///tmp').tokenUrl).toBe('')
+    expect(repositoryConnectionHint('gitea', 'not a url').tokenUrl).toBe('')
   })
 })

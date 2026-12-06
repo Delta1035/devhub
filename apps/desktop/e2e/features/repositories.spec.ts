@@ -202,3 +202,44 @@ test('clones a repository into a registered local project', async ({
   ).toBeVisible()
   await expect(page.getByRole('button', { name: '解绑' })).toBeVisible()
 })
+
+test('shows platform hints and keeps error toasts above the dialog overlay', async ({
+  launchDevhub,
+  workDir
+}) => {
+  await seedRepository(workDir, repository())
+  const { page } = await launchDevhub()
+
+  await page
+    .getByRole('navigation', { name: '功能导航' })
+    .getByRole('button', { name: '仓库' })
+    .click()
+  await page.getByRole('button', { name: '连接账号' }).click()
+  const dialog = page.getByRole('dialog', { name: '连接仓库账号' })
+  await dialog.getByRole('combobox', { name: '服务商' }).selectOption('github')
+  await expect(dialog.getByText('如何连接 GitHub')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '连接说明' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '创建令牌' })).toBeVisible()
+
+  await dialog.locator('#repository-token').fill('bad-token')
+  await dialog.getByRole('button', { name: '连接', exact: true }).click()
+  // A bad PAT fails against GitHub and fires an error toast while the dialog stays open.
+  const toaster = page.locator('[data-slot="toaster"]')
+  await expect(toaster.locator(':scope > div').first()).toBeVisible({ timeout: 20000 })
+
+  const toastAboveOverlay = await page.evaluate(() => {
+    const toaster = document.querySelector<HTMLElement>('[data-slot="toaster"]')
+    const overlay = document.querySelector<HTMLElement>('[data-slot="dialog-overlay"]')
+    const toast = toaster?.firstElementChild?.getBoundingClientRect()
+    if (!toaster || !overlay || !toast) return false
+    const top = document.elementFromPoint(
+      toast.left + toast.width / 2,
+      toast.top + toast.height / 2
+    )
+    return (
+      Number(getComputedStyle(toaster).zIndex) > Number(getComputedStyle(overlay).zIndex) &&
+      Boolean(top && toaster.contains(top))
+    )
+  })
+  expect(toastAboveOverlay).toBe(true)
+})

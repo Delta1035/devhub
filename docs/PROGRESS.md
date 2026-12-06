@@ -61,6 +61,7 @@ M6 多平台仓库管理器：
 - #154 代码完成，待真实 Gitee 实例验收：Gitee 适配器与仓库/工作项映射。
 - #155 代码完成，待真实 Gitea 实例验收：Gitea 适配器与仓库/工作项映射。
 - #156 代码完成，待真实 GitLab 实例验收：GitLab Namespace/Project、Merge Request 与 Pipeline 适配。
+- #173 已完成：连接弹窗按平台给出 PAT 创建入口、最小权限与实例地址提示，官网新增中英「多平台仓库」指南并更新侧栏；Toaster 提升到 z-[60] 修复弹窗遮罩挡住错误提示。`pnpm check`、官网 build/verify 与新增 E2E 用例通过；整套 E2E 中 `groups.spec.ts` 串行用例复现已知 Windows 偶发超时（单独运行通过）。
 
 桌面修复：
 

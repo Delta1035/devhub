@@ -17,7 +17,7 @@ import {
 } from '@renderer/components/ui/dialog'
 import { Input } from '@renderer/components/ui/input'
 import { Label } from '@renderer/components/ui/label'
-import { repositoryConnectionDraft } from './repository-view-model'
+import { repositoryConnectionDraft, repositoryConnectionHint } from './repository-view-model'
 
 const selectClassName =
   'h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
@@ -27,13 +27,15 @@ interface ConnectRepositoryDialogProps {
   pending: boolean
   onOpenChange: (open: boolean) => void
   onConnect: (input: RepositoryConnectionInput) => void
+  onOpenExternal: (url: string) => void
 }
 
 export function ConnectRepositoryDialog({
   open,
   pending,
   onOpenChange,
-  onConnect
+  onConnect,
+  onOpenExternal
 }: ConnectRepositoryDialogProps): React.JSX.Element {
   const [provider, setProvider] = useState<RepositoryProvider>('github')
   const [baseUrl, setBaseUrl] = useState(repositoryDefaultBaseUrls.github)
@@ -53,6 +55,8 @@ export function ConnectRepositoryDialog({
     onConnect(result.input)
   }
 
+  const hint = repositoryConnectionHint(provider, baseUrl)
+
   return (
     <Dialog
       open={open}
@@ -63,7 +67,7 @@ export function ConnectRepositoryDialog({
         }
       }}
     >
-      <DialogContent>
+      <DialogContent className="max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>连接仓库账号</DialogTitle>
           <DialogDescription>
@@ -99,6 +103,38 @@ export function ConnectRepositoryDialog({
               }
               spellCheck={false}
             />
+          </div>
+          <div className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
+            <p className="font-medium text-foreground">
+              如何连接 {repositoryProviderLabels[provider]}
+            </p>
+            <p className="mt-1.5">{hint.scopes}</p>
+            <p className="mt-1">{hint.instanceRule}</p>
+            <ol className="mt-2 list-decimal space-y-0.5 pl-4">
+              {hint.steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+              <Button
+                variant="link"
+                size="xs"
+                type="button"
+                onClick={() => onOpenExternal(hint.guideUrl)}
+              >
+                连接说明
+              </Button>
+              {hint.tokenUrl && (
+                <Button
+                  variant="link"
+                  size="xs"
+                  type="button"
+                  onClick={() => onOpenExternal(hint.tokenUrl)}
+                >
+                  {hint.tokenUrlLabel}
+                </Button>
+              )}
+            </div>
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="repository-token">

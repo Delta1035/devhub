@@ -260,6 +260,7 @@ export function RepositoryWorkspace({
           pending={connect.isPending}
           onOpenChange={setConnecting}
           onConnect={handleConnect}
+          onOpenExternal={openExternal}
         />
       )}
       {cloning && selected && (
