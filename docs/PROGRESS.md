@@ -113,6 +113,7 @@ M6 多平台仓库管理器：
 - #147 已完成：解耦项目列表选中态与运行态视觉表现，选中项使用主色边框/浅底与左侧指示条，运行状态由右侧 `ActiveRunsIndicator` 表达；`pnpm check` 与 `pnpm e2e` 通过。
 - #125 已完成：移除批量任务列表冗余的执行与停止全部按钮，将整张任务卡改为可点击直接选中；`pnpm check` 与 `pnpm e2e` 通过。
 - #127 已完成：在「运行中」页面按批量任务父卡片与缩进子任务树展示父子层级与跨批量关联关系，抽离纯逻辑 `running-hierarchy.ts` 并补齐单测，支持运行中页面快捷重新执行批量任务；`pnpm check` 与 `pnpm e2e` 通过。
+- #54 已完成：在 Linux 下为无边框主窗口增加正常态 bounds 守卫（`linux-window-bounds.ts`），恢复/重显稳定窗口期内阻止 WM 的 `_GTK_FRAME_EXTENTS` 跳变反向覆盖正常尺寸并还原 `setBounds`；Linux（Ubuntu 24.04 X11 / Mutter (Muffin) 2× 缩放）实测最小化恢复（`wmctrl` / `restore`）、隐藏重显与最大化恢复均保持原几何，Linux `pnpm check` 与 `title-bar`/`single-instance` E2E（3 通过）、Windows `pnpm e2e`（66 通过、3 跳过）均通过。
 
 桌面 MVP 发布：
 
