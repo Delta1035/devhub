@@ -80,7 +80,11 @@ if (singleInstance.status !== 'primary') {
       webRoot: join(__dirname, '../web')
     })
     registerIpcHandlers(core)
-    registerUpdater(() => core?.dispose() ?? Promise.resolve())
+    registerUpdater(async () => {
+      if (!core) return
+      disposed = true
+      await core.dispose('update')
+    })
     registerWindowControls()
     core.getSettings().then(
       (settings) => (closeAction = settings.closeAction),
@@ -104,7 +108,7 @@ if (singleInstance.status !== 'primary') {
     event.preventDefault()
     disposed = true
     const timeout = new Promise((resolve) => setTimeout(resolve, disposeTimeoutMs))
-    void Promise.race([core.dispose(), timeout])
+    void Promise.race([core.dispose('quit'), timeout])
       .catch((error: unknown) => console.error('[quit] failed to stop runs', error))
       // Not directly: with nothing to stop, dispose settles in the microtasks Node drains as
       // this handler returns. On SIGTERM Electron calls Quit() with no JS on the stack, so a

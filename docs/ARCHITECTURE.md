@@ -233,3 +233,9 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 - `schedule-service.ts` 使用 `schedules.json` 串行持久化，负责恢复启用任务、计算下一次执行、在停机恢复时跳过错过的计划，并通过注入的 `ScheduleTargetExecutor` 调用 `RunManager` / `GroupRunner`。
 - 定时任务只在 DevHub 进程存活期间执行。目标已在运行时默认记录跳过；配置停止后重跑时先停止同一目标，再启动一次新运行。调度锁确保同一任务不会并发触发。
 - `DevhubApi` 的定时任务方法由 IPC 与远程 HTTP 自动映射；`schedules-updated` 事件让 renderer 和远程客户端更新列表与最近结果。renderer 的 `features/schedules/` 只负责表单、展示和 API 绑定，规则转换与校验放在独立的 `schedule-draft.ts`。
+
+## 会话恢复（`core/recovery/`，#174）
+
+- `packages/shared/src/recovery.ts` 定义会话恢复原因（`update` / `crash` / `restart`）、可恢复条目（批量任务、独立运行脚本、交互式终端）以及选择/恢复结果契约；`DevhubApi` 提供 `getSessionRecovery`、`restoreSessionRecovery`、`dismissSessionRecovery`，并由 `session-recovery-updated` 事件同步。
+- `session-recovery.ts` 监听 `run-updated` / `run-removed` / `group-updated` 实时将活跃任务（借助 `activeGroups` 去重批量任务覆盖的脚本）写入 `session-recovery.json`，空闲时保持磁盘无多余文件。`core.dispose(reason)` 在停止任何进程前先幂等冻结快照，确保更新（`update`）与正常退出（`restart`）能准确保留退出前任务；崩溃未执行 `dispose` 时保留现场（`crash`）。
+- 恢复时校验项目、脚本、批量任务与可用 shell 是否仍存在；若崩溃遗留进程（`runRegistry.orphans()`）仍存活，一键恢复前先结束遗留进程树再按「批量任务 → 独立脚本 → 交互式终端」顺序重启选中项。renderer 的纯逻辑放在 `features/recovery/recovery-model.ts`，由 `RecoveryDialog` 在应用入口弹窗提示。

@@ -283,6 +283,9 @@ test('waits for a regex in the output and remembers the result after a restart',
 
   await app.close()
   page = (await launchDevhub()).page
+  const recovery = page.getByRole('dialog', { name: /恢复/ })
+  await expect(recovery).toBeVisible()
+  await recovery.getByRole('button', { name: '暂不恢复' }).click()
   await openGroups(page)
   await expect(item()).toContainText(/已停止 · \d{2}:\d{2}/)
   await item().getByRole('button', { name: '查看 backend' }).click()

@@ -206,6 +206,15 @@ export function createMockApi(): DevhubApi {
     async dismissOrphanedRuns(): Promise<void> {
       await Promise.resolve()
     },
+    async getSessionRecovery() {
+      return null
+    },
+    async restoreSessionRecovery() {
+      return { restoredCount: 0, failed: [] }
+    },
+    async dismissSessionRecovery(): Promise<void> {
+      await Promise.resolve()
+    },
     async listRuns(): Promise<Run[]> {
       return [...runs]
     },

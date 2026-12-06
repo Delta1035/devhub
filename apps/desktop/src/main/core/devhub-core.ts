@@ -44,6 +44,11 @@ import { createProcessKiller } from './process/process-killer'
 import { nodePtySpawner } from './process/pty'
 import { createRunManager } from './process/run-manager'
 import { createRunRegistry, emptyRunsFile, runsFileSchema } from './process/run-registry'
+import {
+  createSessionRecovery,
+  emptyRecoveryFile,
+  recoveryFileSchema
+} from './recovery/session-recovery'
 import { generateToken } from './remote/auth'
 import { listNetworkAddresses } from './remote/network-addresses'
 import { createRemoteConfigStore, emptyRemoteFile, remoteFileSchema } from './remote/remote-config'
@@ -83,7 +88,7 @@ export interface CoreEnvironment {
 
 export interface DevhubCore extends DevhubApi, DevhubEvents {
   /** Stops all runs. Call before the host process exits so no orphans are left behind. */
-  dispose(): Promise<void>
+  dispose(reason?: 'quit' | 'update'): Promise<void>
 }
 
 /**
@@ -244,6 +249,29 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
     emit: (event) => events.emit(event)
   })
 
+  const recoveryFilePath = join(env.dataDir, 'session-recovery.json')
+  const recovery = createSessionRecovery({
+    filePath: recoveryFilePath,
+    store: createJsonStore({
+      filePath: recoveryFilePath,
+      schema: recoveryFileSchema,
+      fallback: emptyRecoveryFile
+    }),
+    appVersion: env.version,
+    getRuns: () => runs.list(),
+    listProjects: () => projects.list(),
+    listScripts: (projectId) => scripts.list(projectId),
+    listGroups: () => groupService.list(),
+    listShells: async () => (await shells.list()).map(({ id, name }) => ({ id, name })),
+    listOrphanCount: async () => (await runRegistry.orphans()).length,
+    killOrphans: () => runRegistry.killOrphans(),
+    startGroup: (groupId) => groupRunner.start(groupId),
+    startScript: (projectId, scriptId) => runs.start(projectId, scriptId),
+    startShell: (projectId, shellId) => runs.startShell(projectId, shellId),
+    emit: (event) => events.emit(event)
+  })
+  events.subscribe((event) => recovery.handle(event))
+
   const workspaces = createWorkspaceService({
     store: createJsonStore({
       filePath: join(env.dataDir, 'workspaces.json'),
@@ -322,6 +350,9 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
     listOrphanedRuns: () => runRegistry.orphans(),
     killOrphanedRuns: () => runRegistry.killOrphans(),
     dismissOrphanedRuns: () => runRegistry.dismissOrphans(),
+    getSessionRecovery: () => recovery.getPrompt(),
+    restoreSessionRecovery: (selection) => recovery.restore(selection),
+    dismissSessionRecovery: () => recovery.dismiss(),
     listRunHistory: (projectId, scriptId) => history.list(projectId, scriptId),
     clearRunHistory: (projectId, scriptId) => history.clear(projectId, scriptId),
     getRunHistoryOutput: (projectId, scriptId, runId) => history.output(projectId, scriptId, runId),
@@ -379,20 +410,27 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
     console.error('[core] schedule service failed to start', error)
   })
 
+  let disposePromise: Promise<void> | null = null
+
   return {
     ...api,
     subscribe: (listener) => events.subscribe(listener),
-    dispose: async () => {
-      // No new remote requests while shutting down.
-      await remote.dispose()
-      await schedules.dispose()
-      // Cancel sequences first so no step starts while the runs are being stopped.
-      groupRunner.dispose()
-      health.dispose()
-      await runs.dispose()
-      // The runs just stopped are recorded as they exit; let those writes finish.
-      await history.flush()
-      await workspaces.flush()
+    dispose: (reason = 'quit') => {
+      if (disposePromise) return disposePromise
+      disposePromise = (async () => {
+        await recovery.freeze(reason)
+        // No new remote requests while shutting down.
+        await remote.dispose()
+        await schedules.dispose()
+        // Cancel sequences first so no step starts while the runs are being stopped.
+        groupRunner.dispose()
+        health.dispose()
+        await runs.dispose()
+        // The runs just stopped are recorded as they exit; let those writes finish.
+        await history.flush()
+        await workspaces.flush()
+      })()
+      return disposePromise
     }
   }
 }

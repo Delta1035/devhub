@@ -17,6 +17,11 @@ import type { RunHealth } from './health'
 import type { RunHistoryOutput, RunRecord } from './history'
 import type { RemoteConfigPatch, RemoteState } from './remote'
 import type {
+  SessionRecoveryRestoreResult,
+  SessionRecoverySelection,
+  SessionRecoveryState
+} from './recovery'
+import type {
   RepositoryBindInput,
   RepositoryCloneInput,
   RepositoryConnection,
@@ -72,6 +77,14 @@ export interface DevhubApi {
   killOrphanedRuns(): Promise<void>
   /** Forgets the orphaned processes without stopping them. */
   dismissOrphanedRuns(): Promise<void>
+  /** Tasks from the previous session (after update, crash, or restart) eligible for restoration. */
+  getSessionRecovery(): Promise<SessionRecoveryState | null>
+  /** Re-runs selected groups, scripts, and shells from the previous session (stopping crash orphans first). */
+  restoreSessionRecovery(
+    selection?: SessionRecoverySelection
+  ): Promise<SessionRecoveryRestoreResult>
+  /** Dismisses the previous session recovery prompt without restoring. */
+  dismissSessionRecovery(): Promise<void>
   /** Active runs plus the latest exited run of each script. */
   listRuns(): Promise<Run[]>
   /** Finished runs of a script, newest first (at most `runHistoryLimit`). */
@@ -170,6 +183,9 @@ export const devhubApiMethods = [
   'listOrphanedRuns',
   'killOrphanedRuns',
   'dismissOrphanedRuns',
+  'getSessionRecovery',
+  'restoreSessionRecovery',
+  'dismissSessionRecovery',
   'listRunHistory',
   'clearRunHistory',
   'getRunHistoryOutput',
