@@ -4,6 +4,25 @@ User-facing changes in each DevHub release. `pnpm release` generates each sectio
 Conventional Commits since the previous tag (`scripts/changelog.mjs`), and the Release workflow
 uses it as the GitHub Release notes.
 
+## v1.13.0 - 2026-12-06
+
+### Features
+
+- **recovery:** prompt to restore scripts, shells, and groups after restart (a94898f)
+- **repositories:** add per-platform connection guidance (f8c3aff)
+- **repositories:** add multi-platform repository workspace (1e557aa)
+
+### Fixes
+
+- **repositories:** 修复长项目路径撑出绑定项目弹窗的问题 (87f6bdf)
+- **repositories:** show empty state without connections (a1444f0)
+- **window:** guard frameless bounds on Linux restore and show (a8c81fa)
+- **repositories:** gate Linux-only vault test to Linux CI (7a920ae)
+- **repositories:** keep SSH clones free of inherited askpass variables (55d38d4)
+- **groups:** keep failures visible while services remain alive (Refs #89) (3aa52b1)
+- **ui:** 完善移动端布局与终端触控体验 (ba163f5)
+- **groups:** correct migrated port assertion (Refs #89) (1a84181)
+
 ## v1.12.2 - 2026-11-25
 
 ### Fixes
