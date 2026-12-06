@@ -3,6 +3,7 @@ import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { parseExternalUrl } from './core/shell/external-url'
+import { installLinuxWindowBoundsGuard } from './linux-window-bounds'
 import { publishWindowState } from './window-controls'
 
 export function createMainWindow(shouldHideOnClose: () => boolean): BrowserWindow {
@@ -28,6 +29,7 @@ export function createMainWindow(shouldHideOnClose: () => boolean): BrowserWindo
     }
   })
 
+  installLinuxWindowBoundsGuard(window)
   window.on('ready-to-show', () => window.show())
   publishWindowState(window)
 
