@@ -1,11 +1,11 @@
-import { Archive, FolderCheck, FolderKanban, Search, Star, X } from 'lucide-react'
+import { Archive, FolderCheck, FolderKanban, RefreshCw, Search, Star, X } from 'lucide-react'
 import type { RepositoryConnection, RepositoryQuery, RepositoryView } from '@devhub/shared'
 import { repositoryProviderLabels } from '@devhub/shared'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
 import { Input } from '@renderer/components/ui/input'
 import { cn } from '@renderer/lib/utils'
-import { formatRepositoryDate } from './repository-view-model'
+import { formatRepositoryDate, type RepositoryListViewState } from './repository-view-model'
 
 const selectClassName =
   'h-8 rounded-lg border border-input bg-background px-2 text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
@@ -15,7 +15,7 @@ interface RepositoryListPanelProps {
   connections: RepositoryConnection[]
   query: RepositoryQuery
   selectedId: string | null
-  loading: boolean
+  state: RepositoryListViewState
   onQueryChange: (query: RepositoryQuery) => void
   onSelect: (repositoryId: string) => void
 }
@@ -25,7 +25,7 @@ export function RepositoryListPanel({
   connections,
   query,
   selectedId,
-  loading,
+  state,
   onQueryChange,
   onSelect
 }: RepositoryListPanelProps): React.JSX.Element {
@@ -109,14 +109,31 @@ export function RepositoryListPanel({
           ))}
         </div>
         <p className="text-[10px] text-muted-foreground">
-          {loading ? '正在加载…' : `${repositories.length} 个仓库`}
+          {state === 'loading'
+            ? '正在加载…'
+            : state === 'error'
+              ? '加载失败'
+              : `${repositories.length} 个仓库`}
         </p>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
-        {repositories.length === 0 && !loading ? (
+        {state === 'loading' ? (
+          <div className="flex h-40 items-center justify-center text-xs text-muted-foreground">
+            <RefreshCw className="mr-2 size-4 animate-spin" />
+            正在加载仓库…
+          </div>
+        ) : state === 'error' ? (
+          <div className="flex h-40 items-center justify-center px-4 text-center text-xs text-destructive">
+            仓库列表加载失败
+          </div>
+        ) : state !== 'ready' ? (
           <div className="flex h-40 flex-col items-center justify-center gap-2 px-4 text-center text-xs text-muted-foreground">
             <FolderKanban className="size-6 opacity-50" />
-            {connections.length === 0 ? '连接账号后显示仓库' : '没有符合当前条件的仓库'}
+            {state === 'empty-connections'
+              ? '连接账号后显示仓库'
+              : state === 'empty-filter'
+                ? '没有符合当前条件的仓库'
+                : '已连接的账号中暂无仓库'}
           </div>
         ) : (
           <ul className="space-y-1.5">

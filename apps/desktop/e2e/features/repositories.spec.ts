@@ -112,6 +112,25 @@ async function seedRepository(workDir: string, view: RepositoryView): Promise<vo
   )
 }
 
+test('shows empty states when no repository account has been connected', async ({
+  launchDevhub
+}) => {
+  const { page } = await launchDevhub()
+
+  await page
+    .getByRole('navigation', { name: '功能导航' })
+    .getByRole('button', { name: '仓库', exact: true })
+    .click()
+
+  await expect(page.getByRole('heading', { name: '仓库管理器' })).toBeVisible()
+  await expect(page.getByRole('region', { name: '账号连接' })).toContainText(
+    '连接 GitHub、Gitee、GitLab 或自建 Gogs / Gitea 实例后'
+  )
+  await expect(page.getByRole('region', { name: '仓库列表' })).toContainText('连接账号后显示仓库')
+  await expect(page.getByRole('region', { name: '仓库详情' })).toContainText('连接账号后查看仓库')
+  await expect(page.getByText('正在加载仓库详情…')).toHaveCount(0)
+})
+
 test('opens a bound repository and starts its project script', async ({
   launchDevhub,
   createProject,

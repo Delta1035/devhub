@@ -17,10 +17,57 @@ export interface RepositoryOverview {
   pendingCount: number
 }
 
+export type CollectionViewState = 'loading' | 'error' | 'empty' | 'ready'
+
+export type RepositoryListViewState =
+  'loading' | 'error' | 'empty-connections' | 'empty-repositories' | 'empty-filter' | 'ready'
+
+export type RepositoryDetailViewState = 'loading' | 'error' | 'empty' | 'ready'
+
 export const emptyRepositoryQuery: RepositoryQuery = {
   search: '',
   filter: 'all',
   sort: 'updated'
+}
+
+export function collectionViewState(
+  itemCount: number,
+  pending: boolean,
+  error: boolean
+): CollectionViewState {
+  if (itemCount > 0) return 'ready'
+  if (error) return 'error'
+  if (pending) return 'loading'
+  return 'empty'
+}
+
+export function repositoryListViewState(input: {
+  visibleRepositoryCount: number
+  totalRepositoryCount: number
+  connectionCount: number
+  pending: boolean
+  error: boolean
+}): RepositoryListViewState {
+  if (input.visibleRepositoryCount > 0) return 'ready'
+  if (input.error) return 'error'
+  if (input.pending) return 'loading'
+  if (input.connectionCount === 0) return 'empty-connections'
+  if (input.totalRepositoryCount > 0) return 'empty-filter'
+  return 'empty-repositories'
+}
+
+export function repositoryDetailViewState(input: {
+  repositorySelected: boolean
+  repositoriesPending: boolean
+  detailAvailable: boolean
+  detailError: boolean
+}): RepositoryDetailViewState {
+  if (input.repositoriesPending) return 'loading'
+  // A disabled TanStack Query is pending in v5, so selection must gate detail loading.
+  if (!input.repositorySelected) return 'empty'
+  if (input.detailAvailable) return 'ready'
+  if (input.detailError) return 'error'
+  return 'loading'
 }
 
 export function repositoryOverview(
