@@ -159,13 +159,14 @@ export function BindRepositoryDialog({
             没有可绑定的项目。请先在项目工作区添加本地目录。
           </p>
         ) : (
-          <div className="grid gap-1.5">
+          <div className="grid min-w-0 gap-1.5">
             <Label htmlFor="bind-project">本地项目</Label>
             <select
               id="bind-project"
-              className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm"
+              className="h-8 w-full min-w-0 truncate rounded-lg border border-input bg-background px-2.5 text-sm"
               value={projectId}
               onChange={(event) => setProjectId(event.target.value)}
+              title={available.find((project) => project.id === projectId)?.path}
             >
               {available.map((project) => (
                 <option key={project.id} value={project.id}>

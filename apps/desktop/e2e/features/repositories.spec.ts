@@ -262,3 +262,34 @@ test('shows platform hints and keeps error toasts above the dialog overlay', asy
   })
   expect(toastAboveOverlay).toBe(true)
 })
+
+test('keeps a long project path inside the bind dialog', async ({
+  launchDevhub,
+  createProject,
+  workDir
+}) => {
+  const longName = `deep-${'path-segment-'.repeat(9)}project`
+  const projectDir = await createProject(longName, { 'package.json': packageJson({}) })
+  await seedRepository(workDir, repository())
+  const { page } = await launchDevhub()
+  await addProjectViaApi(page, projectDir)
+
+  await page
+    .getByRole('navigation', { name: '功能导航' })
+    .getByRole('button', { name: '仓库' })
+    .click()
+  await page.getByRole('button', { name: /fixture-repo/ }).click()
+  await page.getByRole('button', { name: '绑定项目' }).click()
+
+  const dialog = page.getByRole('dialog', { name: '绑定已有项目' })
+  const selectFits = await dialog.evaluate((element) => {
+    const select = element.querySelector('select')
+    if (!select) return false
+    const dialogBox = element.getBoundingClientRect()
+    const selectBox = select.getBoundingClientRect()
+    return selectBox.left >= dialogBox.left - 1 && selectBox.right <= dialogBox.right + 1
+  })
+  expect(selectFits).toBe(true)
+  await dialog.getByRole('button', { name: '确认绑定' }).click()
+  await expect(page.getByRole('button', { name: '解绑' })).toBeVisible()
+})
