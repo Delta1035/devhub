@@ -3,8 +3,11 @@ import type { Project, RepositoryConnection, RepositoryView, WorkItem } from '@d
 import {
   bindableProjects,
   cloneDraft,
+  collectionViewState,
   repositoryConnectionDraft,
   repositoryConnectionHint,
+  repositoryDetailViewState,
+  repositoryListViewState,
   repositoryOverview,
   repositoryQuery,
   selectRepositories
@@ -49,6 +52,75 @@ const archived: RepositoryView = {
 const project = (id: string): Project => ({ id, name: id, path: `/${id}`, addedAt: '' })
 
 describe('repository view model', () => {
+  it('derives collection states without showing empty content while loading or failed', () => {
+    expect(collectionViewState(0, true, false)).toBe('loading')
+    expect(collectionViewState(0, false, true)).toBe('error')
+    expect(collectionViewState(0, false, false)).toBe('empty')
+    expect(collectionViewState(1, true, true)).toBe('ready')
+  })
+
+  it('distinguishes repository empty states from loading and errors', () => {
+    const state = (patch: Partial<Parameters<typeof repositoryListViewState>[0]> = {}) =>
+      repositoryListViewState({
+        visibleRepositoryCount: 0,
+        totalRepositoryCount: 0,
+        connectionCount: 0,
+        pending: false,
+        error: false,
+        ...patch
+      })
+
+    expect(state({ pending: true })).toBe('loading')
+    expect(state({ error: true })).toBe('error')
+    expect(state()).toBe('empty-connections')
+    expect(state({ connectionCount: 1 })).toBe('empty-repositories')
+    expect(state({ connectionCount: 1, totalRepositoryCount: 2 })).toBe('empty-filter')
+    expect(state({ visibleRepositoryCount: 1 })).toBe('ready')
+  })
+
+  it('does not treat a disabled detail query as loading when no repository is selected', () => {
+    expect(
+      repositoryDetailViewState({
+        repositorySelected: false,
+        repositoriesPending: false,
+        detailAvailable: false,
+        detailError: false
+      })
+    ).toBe('empty')
+    expect(
+      repositoryDetailViewState({
+        repositorySelected: false,
+        repositoriesPending: true,
+        detailAvailable: false,
+        detailError: false
+      })
+    ).toBe('loading')
+    expect(
+      repositoryDetailViewState({
+        repositorySelected: true,
+        repositoriesPending: false,
+        detailAvailable: false,
+        detailError: false
+      })
+    ).toBe('loading')
+    expect(
+      repositoryDetailViewState({
+        repositorySelected: true,
+        repositoriesPending: false,
+        detailAvailable: false,
+        detailError: true
+      })
+    ).toBe('error')
+    expect(
+      repositoryDetailViewState({
+        repositorySelected: true,
+        repositoriesPending: false,
+        detailAvailable: true,
+        detailError: true
+      })
+    ).toBe('ready')
+  })
+
   it('builds normalized queries and filters, searches and sorts without mutating input', () => {
     const source = [repository, archived]
     expect(repositoryQuery('  TS  ', 'connection-1', 'bound', 'name')).toEqual({

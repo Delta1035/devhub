@@ -31,7 +31,10 @@ import {
 } from './use-repositories'
 import { useProjects } from '@renderer/features/projects/use-projects'
 import {
+  collectionViewState,
   emptyRepositoryQuery,
+  repositoryDetailViewState,
+  repositoryListViewState,
   repositoryOverview,
   selectRepositories
 } from './repository-view-model'
@@ -76,7 +79,29 @@ export function RepositoryWorkspace({
     allRepositoriesQuery.data ?? [],
     workItems.data ?? []
   )
-  const loading = repositories.isPending || connections.isPending
+  const connectionState = collectionViewState(
+    connections.data?.length ?? 0,
+    connections.isPending,
+    connections.isError
+  )
+  const listState = repositoryListViewState({
+    visibleRepositoryCount: allRepositories.length,
+    totalRepositoryCount: allRepositoriesQuery.data?.length ?? 0,
+    connectionCount: connections.data?.length ?? 0,
+    pending: repositories.isPending || connections.isPending || allRepositoriesQuery.isPending,
+    error: repositories.isError || connections.isError || allRepositoriesQuery.isError
+  })
+  const detailState = repositoryDetailViewState({
+    repositorySelected: Boolean(selected),
+    repositoriesPending: listState === 'loading',
+    detailAvailable: Boolean(detail.data),
+    detailError: detail.isError
+  })
+  const refreshing =
+    repositories.isFetching ||
+    connections.isFetching ||
+    allRepositoriesQuery.isFetching ||
+    workItems.isFetching
 
   const onQueryChange = (next: typeof query): void => setQuery(next)
   const showError = (error: Error): void => {
@@ -134,18 +159,15 @@ export function RepositoryWorkspace({
           <Button
             size="sm"
             variant="outline"
-            disabled={loading}
+            disabled={refreshing}
             onClick={() => {
               void repositories.refetch()
               void connections.refetch()
+              void allRepositoriesQuery.refetch()
               void workItems.refetch()
             }}
           >
-            <RefreshCw
-              className={repositories.isFetching ? 'animate-spin' : ''}
-              data-icon="inline-start"
-            />{' '}
-            刷新
+            <RefreshCw className={refreshing ? 'animate-spin' : ''} data-icon="inline-start" /> 刷新
           </Button>
         </div>
         <dl className="mt-3 grid grid-cols-3 gap-2">
@@ -182,6 +204,7 @@ export function RepositoryWorkspace({
           )}
           <ConnectionManager
             connections={connections.data ?? []}
+            state={connectionState}
             canManage={localActions}
             connecting={connect.isPending}
             syncingId={syncingId}
@@ -203,12 +226,12 @@ export function RepositoryWorkspace({
               connections={connections.data ?? []}
               query={query}
               selectedId={selected?.id ?? null}
-              loading={repositories.isPending}
+              state={listState}
               onQueryChange={onQueryChange}
               onSelect={setSelectedId}
             />
             <section aria-label="仓库详情" className="flex min-h-0 min-w-0 flex-1 flex-col">
-              {selected && detail.data ? (
+              {detailState === 'ready' && selected && detail.data ? (
                 <RepositoryDetail
                   key={selected.id}
                   repository={selected}
@@ -228,12 +251,12 @@ export function RepositoryWorkspace({
                   onOpenExternal={openExternal}
                   onEditorError={setEditorError}
                 />
-              ) : detail.isPending || loading ? (
+              ) : detailState === 'loading' ? (
                 <div className="flex flex-1 items-center justify-center p-12 text-sm text-muted-foreground">
                   <RefreshCw className="mr-2 size-4 animate-spin" />
                   正在加载仓库详情…
                 </div>
-              ) : detail.isError ? (
+              ) : detailState === 'error' && detail.error ? (
                 <div
                   role="alert"
                   className="flex flex-1 items-center justify-center p-8 text-center text-sm text-destructive"
@@ -243,9 +266,21 @@ export function RepositoryWorkspace({
               ) : (
                 <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
                   <FolderGit2 className="size-9 text-muted-foreground/40" />
-                  <p className="text-sm font-medium">选择一个仓库</p>
+                  <p className="text-sm font-medium">
+                    {listState === 'empty-connections'
+                      ? '连接账号后查看仓库'
+                      : listState === 'empty-filter'
+                        ? '没有符合当前条件的仓库'
+                        : listState === 'empty-repositories'
+                          ? '已连接的账号中暂无仓库'
+                          : '选择一个仓库'}
+                  </p>
                   <p className="text-xs text-muted-foreground">
-                    查看基本信息、工作项、Pipeline 和本地绑定。
+                    {listState === 'empty-connections'
+                      ? '连接 GitHub、Gitee、GitLab 或自建 Gogs / Gitea 实例后开始使用。'
+                      : listState === 'empty-filter'
+                        ? '调整搜索或筛选条件后重试。'
+                        : '查看基本信息、工作项、Pipeline 和本地绑定。'}
                   </p>
                 </div>
               )}

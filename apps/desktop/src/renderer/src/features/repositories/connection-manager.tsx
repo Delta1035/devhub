@@ -4,9 +4,11 @@ import { repositoryProviderLabels } from '@devhub/shared'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
 import { formatRepositoryDate } from './repository-view-model'
+import type { CollectionViewState } from './repository-view-model'
 
 interface ConnectionManagerProps {
   connections: RepositoryConnection[]
+  state: CollectionViewState
   canManage: boolean
   connecting: boolean
   syncingId: string | null
@@ -18,6 +20,7 @@ interface ConnectionManagerProps {
 
 export function ConnectionManager({
   connections,
+  state,
   canManage,
   connecting,
   syncingId,
@@ -46,7 +49,16 @@ export function ConnectionManager({
           </Button>
         )}
       </div>
-      {connections.length === 0 ? (
+      {state === 'loading' ? (
+        <div className="flex items-center justify-center rounded-lg border border-dashed p-4 text-xs text-muted-foreground">
+          <RefreshCw className="mr-2 size-4 animate-spin" />
+          正在加载账号连接…
+        </div>
+      ) : state === 'error' ? (
+        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-xs text-destructive">
+          账号连接加载失败
+        </div>
+      ) : state === 'empty' ? (
         <div className="flex items-center gap-3 rounded-lg border border-dashed p-4 text-xs text-muted-foreground">
           <GitFork className="size-5 shrink-0" />
           连接 GitHub、Gitee、GitLab 或自建 Gogs / Gitea 实例后，即可集中查看仓库和待办。
