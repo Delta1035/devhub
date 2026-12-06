@@ -78,6 +78,9 @@ test('after a crash, the next launch offers to stop the processes left behind', 
   test.skip(survivors.length === 0, 'the OS already ended the processes with DevHub')
 
   const second = await launchDevhub()
+  const recovery = second.page.getByRole('dialog', { name: /恢复/ })
+  await expect(recovery).toBeVisible()
+  await recovery.getByRole('button', { name: '暂不恢复' }).click()
   const banner = second.page.getByRole('alert').filter({ hasText: '遗留' })
   await expect(banner).toContainText('server · 终端 1')
   await banner.getByRole('button', { name: '全部结束' }).click()

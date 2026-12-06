@@ -6,6 +6,7 @@ import { useGroupEventsSync } from '@renderer/features/groups/use-groups'
 import { ProjectWorkspace } from '@renderer/features/projects/project-workspace'
 import { useProjects } from '@renderer/features/projects/use-projects'
 import { OrphansBanner } from '@renderer/features/runs/orphans-banner'
+import { RecoveryDialog } from '@renderer/features/recovery/recovery-dialog'
 import { countSidebarRunningBadge } from '@renderer/features/runs/running-hierarchy'
 import { RunningWorkspace } from '@renderer/features/runs/running-workspace'
 import { useRunEventsSync, useRuns } from '@renderer/features/runs/use-runs'
@@ -164,6 +165,7 @@ function App(): React.JSX.Element {
         )}
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <OrphansBanner />
+          <RecoveryDialog />
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {showSettings ? (
               <Suspense>
