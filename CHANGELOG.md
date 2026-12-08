@@ -4,6 +4,12 @@ User-facing changes in each DevHub release. `pnpm release` generates each sectio
 Conventional Commits since the previous tag (`scripts/changelog.mjs`), and the Release workflow
 uses it as the GitHub Release notes.
 
+## v1.13.1 - 2026-12-08
+
+### Fixes
+
+- **window:** 回退 Linux 无边框窗口尺寸守卫以修复页面点击偏移 (1c1561e)
+
 ## v1.13.0 - 2026-12-06
 
 ### Features
