@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from 'fs/promises'
+import { mkdir, readFile, realpath, rm, writeFile } from 'fs/promises'
 import { join } from 'path'
 import { addProjectViaApi, packageJson, test, expect, type DevhubWindow } from '../support/fixtures'
 
@@ -127,11 +127,14 @@ test('restores interactive shell working directory after cd and falls back when 
   createProject,
   workDir
 }) => {
-  const projectDir = await createProject('shell-cwd-app', {
-    'package.json': packageJson({ dev: 'node -e "console.log(1)"' })
-  })
-  const targetDir = join(workDir, 'cd-destination')
-  await mkdir(targetDir, { recursive: true })
+  const projectDir = await realpath(
+    await createProject('shell-cwd-app', {
+      'package.json': packageJson({ dev: 'node -e "console.log(1)"' })
+    })
+  )
+  const rawTargetDir = join(workDir, 'cd-destination')
+  await mkdir(rawTargetDir, { recursive: true })
+  const targetDir = await realpath(rawTargetDir)
 
   const first = await launchDevhub()
   await addProjectViaApi(first.page, projectDir)
