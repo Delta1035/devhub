@@ -153,16 +153,19 @@ test('restores interactive shell working directory after cd and falls back when 
 
   await expect
     .poll(
-      async () =>
-        (
+      async () => {
+        const output = (
           await first.page.evaluate(
             (id) => (window as unknown as DevhubWindow).devhub.getRunOutput(id),
             shellRunId
           )
-        ).data,
+        ).data
+        const afterReady = output.split(`READY_IN:${targetDir}`)[1]
+        return Boolean(afterReady && afterReady.includes('$'))
+      },
       { timeout: 15_000 }
     )
-    .toContain(`READY_IN:${targetDir}`)
+    .toBe(true)
 
   await first.app.close()
 

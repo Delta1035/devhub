@@ -130,7 +130,7 @@ export function createProcessCwdReader({
       const { stdout } = await exec(
         'powershell.exe',
         ['-NoProfile', '-NonInteractive', '-Command', script],
-        3000
+        5000
       ).catch(() => ({ stdout: '' }))
       return parseWindowsCwdOutput(stdout)
     }

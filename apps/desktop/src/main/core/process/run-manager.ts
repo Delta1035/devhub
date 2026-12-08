@@ -328,11 +328,16 @@ export function createRunManager({
       }
       if (activeEntries.length === 0) return result
 
+      const shouldQueryLive = options?.live ?? platform === 'linux'
+      const pidsToQuery = shouldQueryLive
+        ? activeEntries
+            .filter((entry) => !(platform === 'win32' && entry.getObservedCwd?.()))
+            .map((entry) => entry.run.pid)
+        : []
+
       const liveCwds =
-        (options?.live ?? platform === 'linux')
-          ? await readProcessCwds(activeEntries.map((entry) => entry.run.pid)).catch(
-              () => new Map<number, string>()
-            )
+        pidsToQuery.length > 0
+          ? await readProcessCwds(pidsToQuery).catch(() => new Map<number, string>())
           : new Map<number, string>()
 
       for (const entry of activeEntries) {

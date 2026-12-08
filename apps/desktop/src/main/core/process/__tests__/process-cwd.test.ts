@@ -44,7 +44,7 @@ describe('createProcessCwdReader', () => {
     expect(execFile).toHaveBeenCalledWith(
       'powershell.exe',
       expect.arrayContaining(['-NoProfile', '-NonInteractive', '-Command']),
-      3000
+      5000
     )
 
     const failingReader = createProcessCwdReader({
