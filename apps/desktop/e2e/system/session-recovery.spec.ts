@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'fs/promises'
+import { mkdir, readFile, realpath, rm, writeFile } from 'fs/promises'
 import { join } from 'path'
 import { addProjectViaApi, packageJson, test, expect, type DevhubWindow } from '../support/fixtures'
 
@@ -120,4 +120,112 @@ test('shows update recovery prompt when snapshot reason is update', async ({
   await dialog.getByRole('button', { name: '一键恢复' }).click()
   await expect(dialog).toBeHidden()
   await expect(second.page.getByRole('button', { name: '停止 serve', exact: true })).toBeVisible()
+})
+
+test('restores interactive shell working directory after cd and falls back when removed', async ({
+  launchDevhub,
+  createProject,
+  workDir
+}) => {
+  const projectDir = await realpath(
+    await createProject('shell-cwd-app', {
+      'package.json': packageJson({ dev: 'node -e "console.log(1)"' })
+    })
+  )
+  const rawTargetDir = join(workDir, 'cd-destination')
+  await mkdir(rawTargetDir, { recursive: true })
+  const targetDir = await realpath(rawTargetDir)
+
+  const first = await launchDevhub()
+  await addProjectViaApi(first.page, projectDir)
+
+  const shellRunId = await first.page.evaluate(async (dest) => {
+    const api = (window as unknown as DevhubWindow).devhub
+    const project = (await api.listProjects())[0]!
+    const shells = await api.listShells()
+    const run = await api.startShell(project.id, shells[0]!.id)
+    await api.writeRunInput(
+      run.id,
+      `cd "${dest}" && node -e "console.log('READY_IN:' + process.cwd())"\r`
+    )
+    return run.id
+  }, targetDir)
+
+  await expect
+    .poll(
+      async () => {
+        const output = (
+          await first.page.evaluate(
+            (id) => (window as unknown as DevhubWindow).devhub.getRunOutput(id),
+            shellRunId
+          )
+        ).data
+        const afterReady = output.split(`READY_IN:${targetDir}`)[1]
+        return Boolean(afterReady && afterReady.includes('$'))
+      },
+      { timeout: 15_000 }
+    )
+    .toBe(true)
+
+  await first.app.close()
+
+  // Restart and restore: the shell should open in targetDir.
+  const second = await launchDevhub()
+  const dialog = second.page.getByRole('dialog', { name: /恢复上次退出前运行的任务/ })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: '一键恢复' }).click()
+  await expect(dialog).toBeHidden()
+
+  const restoredId = await second.page.evaluate(async () => {
+    const api = (window as unknown as DevhubWindow).devhub
+    const runs = await api.listRuns()
+    const shell = runs.find((run) => run.kind === 'shell' && run.status !== 'exited')!
+    await api.writeRunInput(shell.id, `node -e "console.log('RESTORED_IN:' + process.cwd())"\r`)
+    return shell.id
+  })
+
+  await expect
+    .poll(
+      async () =>
+        (
+          await second.page.evaluate(
+            (id) => (window as unknown as DevhubWindow).devhub.getRunOutput(id),
+            restoredId
+          )
+        ).data,
+      { timeout: 15_000 }
+    )
+    .toContain(`RESTORED_IN:${targetDir}`)
+
+  await second.app.close()
+
+  // Delete targetDir before the next restart: restore must safely fall back to projectDir.
+  await rm(targetDir, { recursive: true, force: true })
+
+  const third = await launchDevhub()
+  const fallbackDialog = third.page.getByRole('dialog', { name: /恢复上次退出前运行的任务/ })
+  await expect(fallbackDialog).toBeVisible()
+  await fallbackDialog.getByRole('button', { name: '一键恢复' }).click()
+  await expect(fallbackDialog).toBeHidden()
+
+  const fallbackId = await third.page.evaluate(async () => {
+    const api = (window as unknown as DevhubWindow).devhub
+    const runs = await api.listRuns()
+    const shell = runs.find((run) => run.kind === 'shell' && run.status !== 'exited')!
+    await api.writeRunInput(shell.id, `node -e "console.log('FALLBACK_IN:' + process.cwd())"\r`)
+    return shell.id
+  })
+
+  await expect
+    .poll(
+      async () =>
+        (
+          await third.page.evaluate(
+            (id) => (window as unknown as DevhubWindow).devhub.getRunOutput(id),
+            fallbackId
+          )
+        ).data,
+      { timeout: 15_000 }
+    )
+    .toContain(`FALLBACK_IN:${projectDir}`)
 })

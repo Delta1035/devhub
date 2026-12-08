@@ -30,7 +30,8 @@ export const recoveryShellItemSchema = z.object({
   projectId: z.string().min(1),
   projectName: z.string().min(1),
   shellId: shellIdSchema,
-  title: z.string().min(1)
+  title: z.string().min(1),
+  cwd: z.string().min(1).optional()
 })
 export type RecoveryShellItem = z.infer<typeof recoveryShellItemSchema>
 

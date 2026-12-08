@@ -44,6 +44,15 @@ for name in node ipython php php5 psql python2.7 winget; do
   case "$(alias "$name" 2>/dev/null)" in *"='winpty "*) unalias "$name" ;; esac
 done
 unset name
+__devhub_osc7() {
+  local p
+  p="$(pwd -W 2>/dev/null || printf '%s' "$PWD")"
+  printf '\\e]7;file://localhost/%s\\a' "\${p#/}"
+}
+case ";\${PROMPT_COMMAND:-};" in
+  *";__devhub_osc7;"*) ;;
+  *) PROMPT_COMMAND="\${PROMPT_COMMAND:+$PROMPT_COMMAND;}__devhub_osc7" ;;
+esac
 `
 
 interface ShellDefinition {

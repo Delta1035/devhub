@@ -92,6 +92,11 @@ describe('createSessionRecovery', () => {
       groups?: Group[]
       shells?: ShellInfo[]
       orphanCount?: number
+      resolveShellCwds?: (
+        runIds: string[],
+        options?: { live?: boolean }
+      ) => Promise<Map<string, string>>
+      isDirectory?: (path: string) => Promise<boolean>
     } = {}
   ) => {
     const runs = options.runs ?? []
@@ -139,6 +144,8 @@ describe('createSessionRecovery', () => {
       startGroup,
       startScript,
       startShell,
+      resolveShellCwds: options.resolveShellCwds,
+      isDirectory: options.isDirectory,
       emit,
       now: () => new Date('2026-12-06T03:00:00.000Z')
     })
@@ -313,5 +320,57 @@ describe('createSessionRecovery', () => {
     expect(result).toEqual({ restoredCount: 0, failed: [] })
     expect(second.killOrphans).not.toHaveBeenCalled()
     expect(second.startScript).not.toHaveBeenCalled()
+  })
+
+  it('captures shell cwd on freeze, restores it when valid, and falls back when missing', async () => {
+    const shellRun = makeShellRun({ id: 'shell-cd-1' })
+    const first = setup({
+      runs: [shellRun],
+      resolveShellCwds: async (runIds, opts) =>
+        opts?.live && runIds.includes('shell-cd-1')
+          ? new Map([['shell-cd-1', '/tmp/cd-target']])
+          : new Map()
+    })
+    first.recovery.handle({ type: 'run-updated', run: shellRun })
+    await first.recovery.freeze('quit')
+
+    const second = setup({
+      isDirectory: async (target) => target === '/tmp/cd-target'
+    })
+    const prompt = await second.recovery.getPrompt()
+    expect(prompt?.items).toEqual([
+      expect.objectContaining({
+        id: 'shell:shell-cd-1',
+        kind: 'shell',
+        cwd: '/tmp/cd-target'
+      })
+    ])
+    await second.recovery.restore()
+    expect(second.startShell).toHaveBeenCalledWith('proj-b', 'bash', { cwd: '/tmp/cd-target' })
+
+    // Re-save and simulate the target directory having been deleted before restore.
+    const third = setup({
+      runs: [shellRun],
+      resolveShellCwds: async () => new Map([['shell-cd-1', '/tmp/deleted-target']])
+    })
+    third.recovery.handle({ type: 'run-updated', run: shellRun })
+    await third.recovery.freeze('quit')
+
+    const fourth = setup({
+      isDirectory: async () => false
+    })
+    const fallbackPrompt = await fourth.recovery.getPrompt()
+    expect(fallbackPrompt?.items).toEqual([
+      {
+        id: 'shell:shell-cd-1',
+        kind: 'shell',
+        projectId: 'proj-b',
+        projectName: 'api-app',
+        shellId: 'bash',
+        title: '终端 1'
+      }
+    ])
+    await fourth.recovery.restore()
+    expect(fourth.startShell).toHaveBeenCalledWith('proj-b', 'bash', undefined)
   })
 })
