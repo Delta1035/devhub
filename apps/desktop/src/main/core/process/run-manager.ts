@@ -17,6 +17,7 @@ import type { ProjectService } from '../projects/project-service'
 import type { ScriptService } from '../scripts/script-service'
 import type { ShellLocator } from '../shells/shell-locator'
 import type { ManagedPortRun } from '../ports/port-releaser'
+import { createProcessCwdReader, type ReadProcessCwds } from './process-cwd'
 import type { ProcessKiller } from './process-killer'
 import { shellInvocation, type PtySpawner } from './pty'
 import {
@@ -31,11 +32,13 @@ import { createLaunchQueue } from './launch-queue'
 
 export interface RunManager {
   start(projectId: unknown, scriptId: unknown, options?: unknown): Promise<Run>
-  /** Opens an interactive shell in the project directory; the default shell when omitted. */
-  startShell(projectId: unknown, shellId?: unknown): Promise<Run>
+  /** Opens an interactive shell in the project directory (or `options.cwd` when valid). */
+  startShell(projectId: unknown, shellId?: unknown, options?: unknown): Promise<Run>
   stop(runId: unknown): Promise<void>
   restart(runId: unknown): Promise<Run>
   list(): Run[]
+  /** Resolves the current working directory of active runs (OS lookup + observed OSC 7). */
+  resolveRunCwds(runIds: string[], options?: { live?: boolean }): Promise<Map<string, string>>
   /** Recent raw output (ANSI codes included), capped at `outputLimit` characters. */
   output(runId: unknown): RunOutputSnapshot
   writeInput(runId: unknown, data: unknown): void
@@ -73,10 +76,12 @@ export interface RunManagerDeps {
   newId?: () => string
   /** Lets the host persist script-start metadata before acknowledging the start. */
   afterScriptStart?: () => Promise<void>
+  readProcessCwds?: ReadProcessCwds
 }
 
 const idInput = z.string().min(1)
 const startOptions = z.object({ ignorePortConflicts: z.boolean().optional() })
+const shellStartOptions = z.object({ cwd: z.string().min(1).optional() })
 // Keystrokes and pastes; generous but bounded.
 const inputData = z.string().max(64 * 1024)
 const terminalSize = z.object({
@@ -103,7 +108,8 @@ export function createRunManager({
   outputFlushMs = 16,
   now = () => new Date(),
   newId = randomUUID,
-  afterScriptStart = async () => undefined
+  afterScriptStart = async () => undefined,
+  readProcessCwds = createProcessCwdReader({ platform })
 }: RunManagerDeps): RunManager {
   const entries = new Map<string, RunEntry>()
   const scriptPorts = new Map<string, number[]>()
@@ -125,7 +131,15 @@ export function createRunManager({
 
   const launch = (params: LaunchParams): Run => {
     if (disposed) throw new DevhubError('SPAWN_FAILED', 'DevHub 正在退出，无法启动服务')
-    const entry = launchEntry(params, { spawn, emit, outputLimit, outputFlushMs, now, newId })
+    const entry = launchEntry(params, {
+      spawn,
+      emit,
+      outputLimit,
+      outputFlushMs,
+      now,
+      newId,
+      platform
+    })
     entries.set(entry.run.id, entry)
     announceRun(entry, emit)
     return snapshotRun(entry)
@@ -220,7 +234,16 @@ export function createRunManager({
     )
   }
 
-  const startShell = async (projectId: unknown, rawShellId?: unknown): Promise<Run> => {
+  const startShell = async (
+    projectId: unknown,
+    rawShellId?: unknown,
+    rawOptions?: unknown
+  ): Promise<Run> => {
+    const parsedOptions = rawOptions === undefined ? null : shellStartOptions.safeParse(rawOptions)
+    if (parsedOptions && !parsedOptions.success) {
+      throw new DevhubError('INVALID_INPUT', '终端启动参数无效')
+    }
+
     const project = await projects.get(projectId)
     if (!(await isDirectory(project.path))) {
       throw new DevhubError('PROJECT_PATH_NOT_FOUND', `目录不存在：${project.path}`)
@@ -238,6 +261,8 @@ export function createRunManager({
       throw new DevhubError('SPAWN_FAILED', `无法准备 ${shell.name} 的启动文件：${detail}`)
     }
     const shellEnv = definedEnv(await resolveEnv())
+    const requestedCwd = parsedOptions?.data.cwd
+    const cwd = requestedCwd && (await isDirectory(requestedCwd)) ? requestedCwd : project.path
 
     return launch({
       projectId: project.id,
@@ -246,7 +271,7 @@ export function createRunManager({
       command: shell.file,
       file: shell.file,
       args: shell.args,
-      cwd: project.path,
+      cwd,
       env: { ...shellEnv, ...shell.env }
     })
   }
@@ -292,6 +317,30 @@ export function createRunManager({
     },
 
     list: () => [...entries.values()].map(snapshotRun),
+
+    async resolveRunCwds(runIds, options) {
+      const result = new Map<string, string>()
+      const activeEntries: RunEntry[] = []
+      for (const runId of runIds) {
+        const entry = entries.get(runId)
+        if (!entry || entry.run.status === 'exited') continue
+        activeEntries.push(entry)
+      }
+      if (activeEntries.length === 0) return result
+
+      const liveCwds =
+        (options?.live ?? platform === 'linux')
+          ? await readProcessCwds(activeEntries.map((entry) => entry.run.pid)).catch(
+              () => new Map<number, string>()
+            )
+          : new Map<number, string>()
+
+      for (const entry of activeEntries) {
+        const cwd = liveCwds.get(entry.run.pid) ?? entry.getObservedCwd?.() ?? entry.cwd
+        if (cwd) result.set(entry.run.id, cwd)
+      }
+      return result
+    },
 
     output: (runId) => getEntry(runId).output.snapshot(),
 

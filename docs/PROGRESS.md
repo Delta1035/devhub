@@ -117,6 +117,7 @@ M6 多平台仓库管理器：
 - #54 已回退：PR #176 增加的 Linux 无边框窗口 bounds 守卫（`linux-window-bounds.ts`）在 GNOME Shell/X11 下因 `setBounds` 与 `_GTK_FRAME_EXTENTS` 坐标不同步导致渲染页面偏移及鼠标点击坐标错位（且异步 `move` 事件会耗尽重试额度、最大化 `hide -> show` 存在短暂 `unmaximize` 竞态）；已移除该守卫以恢复页面与点击对齐，待重新设计方案。
 - #174 已完成：更新、崩溃或重启后弹窗提示一键恢复之前的批量任务、持续脚本与交互式终端，支持选择恢复与崩溃遗留进程自动清理；`pnpm check` 与 `pnpm e2e` 通过。
 - #180 已完成：E2E 默认以 `DEVHUB_E2E_HEADLESS=1` 隐藏窗口，不再弹窗干扰本机；依赖真实窗口可见性的用例显式有界面启动，手机网页窗口截图仍正常；`pnpm check` 与 `pnpm e2e`（70 通过、3 跳过）通过。
+- #185 已完成：交互式终端支持按平台追踪当前工作目录（Linux 读取 `/proc/<pid>/cwd`，Windows 通过 PEB 查询并辅以 OSC 7 输出解析），重启/恢复时保留 `cd` 后的工作目录，目录不存在时安全回退到项目根目录；`pnpm check` 与 `pnpm e2e` 通过。
 
 桌面 MVP 发布：
 

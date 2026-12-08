@@ -1,11 +1,7 @@
 import { unlink } from 'fs/promises'
-import { z } from 'zod'
 import {
-  activeGroups,
   DevhubError,
-  sessionRecoveryReasonSchema,
   sessionRecoverySelectionSchema,
-  shellIdSchema,
   type DevhubEvent,
   type Group,
   type GroupRunState,
@@ -20,50 +16,18 @@ import {
   type ShellId,
   type ShellInfo
 } from '@devhub/shared'
+import { isDirectory as isDirectoryOnDisk } from '../fs/is-directory'
 import type { JsonStore } from '../storage/json-store'
+import {
+  buildRecoverySnapshot,
+  emptyRecoveryFile,
+  isEmptySnapshot,
+  recoveryFileSchema,
+  resolveRecoveryItems,
+  type RecoveryFile
+} from './recovery-snapshot'
 
-const storedGroupSchema = z.object({
-  groupId: z.string().min(1),
-  name: z.string().min(1)
-})
-
-const storedScriptSchema = z.object({
-  projectId: z.string().min(1),
-  scriptId: z.string().min(1),
-  title: z.string().min(1),
-  command: z.string().min(1)
-})
-
-const storedShellSchema = z.object({
-  runId: z.string().min(1),
-  projectId: z.string().min(1),
-  shellId: shellIdSchema,
-  title: z.string().min(1)
-})
-
-export const recoveryFileSchema = z.object({
-  version: z.literal(1),
-  reason: sessionRecoveryReasonSchema,
-  appVersion: z.string(),
-  savedAt: z.string(),
-  groups: z.array(storedGroupSchema),
-  scripts: z.array(storedScriptSchema),
-  shells: z.array(storedShellSchema)
-})
-export type RecoveryFile = z.infer<typeof recoveryFileSchema>
-
-export const emptyRecoveryFile = (): RecoveryFile => ({
-  version: 1,
-  reason: 'crash',
-  appVersion: '',
-  savedAt: '',
-  groups: [],
-  scripts: [],
-  shells: []
-})
-
-const isEmptySnapshot = (file: RecoveryFile): boolean =>
-  file.groups.length === 0 && file.scripts.length === 0 && file.shells.length === 0
+export { emptyRecoveryFile, recoveryFileSchema, type RecoveryFile }
 
 export interface SessionRecovery {
   /** Feed every core event here. */
@@ -92,7 +56,12 @@ export interface SessionRecoveryDeps {
   killOrphans: () => Promise<void>
   startGroup: (groupId: string) => Promise<unknown>
   startScript: (projectId: string, scriptId: string) => Promise<unknown>
-  startShell: (projectId: string, shellId: ShellId) => Promise<unknown>
+  startShell: (projectId: string, shellId: ShellId, options?: { cwd?: string }) => Promise<unknown>
+  resolveShellCwds?: (
+    runIds: string[],
+    options?: { live?: boolean }
+  ) => Promise<Map<string, string>>
+  isDirectory?: (path: string) => Promise<boolean>
   emit?: (event: DevhubEvent) => void
   now?: () => Date
 }
@@ -124,6 +93,8 @@ export function createSessionRecovery(deps: SessionRecoveryDeps): SessionRecover
     startGroup,
     startScript,
     startShell,
+    resolveShellCwds = async () => new Map(),
+    isDirectory = isDirectoryOnDisk,
     emit = () => undefined,
     now = () => new Date()
   } = deps
@@ -164,129 +135,40 @@ export function createSessionRecovery(deps: SessionRecoveryDeps): SessionRecover
     fileExistsOnDisk = true
   }
 
-  const buildSnapshot = (reason: SessionRecoveryReason): RecoveryFile => {
-    const runs = getRuns()
-    const active = activeGroups([...groupStates.values()], runs)
-    const coveredRunIds = new Set(active.flatMap((group) => group.runIds))
-
-    const groups = active.map((group) => ({
-      groupId: group.groupId,
-      name: groupStates.get(group.groupId)?.group?.name ?? group.groupId
-    }))
-
-    const seenScripts = new Set<string>()
-    const scripts: RecoveryFile['scripts'] = []
-    const shells: RecoveryFile['shells'] = []
-
-    for (const run of runs) {
-      if (run.status === 'exited') continue
-      if (run.kind === 'script') {
-        if (coveredRunIds.has(run.id)) continue
-        const key = `${run.projectId}:${run.scriptId}`
-        if (seenScripts.has(key)) continue
-        seenScripts.add(key)
-        scripts.push({
-          projectId: run.projectId,
-          scriptId: run.scriptId,
-          title: run.title,
-          command: run.command
-        })
-      } else {
-        shells.push({
-          runId: run.id,
-          projectId: run.projectId,
-          shellId: run.shellId,
-          title: run.title
-        })
-      }
-    }
-
-    return {
-      version: 1,
+  const buildSnapshot = (
+    reason: SessionRecoveryReason,
+    shellCwds?: ReadonlyMap<string, string>
+  ): RecoveryFile =>
+    buildRecoverySnapshot({
       reason,
       appVersion,
-      savedAt: now().toISOString(),
-      groups,
-      scripts,
-      shells
-    }
+      now: now(),
+      runs: getRuns(),
+      groupStates,
+      shellCwds
+    })
+
+  const buildSnapshotWithCwds = async (
+    reason: SessionRecoveryReason,
+    live: boolean
+  ): Promise<RecoveryFile> => {
+    const base = buildSnapshot(reason)
+    if (base.shells.length === 0) return base
+    const cwds = await resolveShellCwds(
+      base.shells.map((entry) => entry.runId),
+      { live }
+    ).catch(() => new Map<string, string>())
+    return buildSnapshot(reason, cwds)
   }
 
-  const resolveItems = async (snapshot: RecoveryFile): Promise<RecoveryItem[]> => {
-    const [projects, groups, shells] = await Promise.all([
-      listProjects(),
-      listGroups(),
-      listShells()
-    ])
-    const projectMap = new Map(projects.map((project) => [project.id, project]))
-    const groupMap = new Map(groups.map((group) => [group.id, group]))
-    const shellIds = new Set(shells.map((shell) => shell.id))
-
-    const items: RecoveryItem[] = []
-
-    for (const entry of snapshot.groups) {
-      const group = groupMap.get(entry.groupId)
-      if (!group) continue
-      items.push({
-        id: `group:${group.id}`,
-        kind: 'group',
-        groupId: group.id,
-        name: group.name
-      })
-    }
-
-    const scriptProjectIds = [
-      ...new Set(
-        snapshot.scripts
-          .map((entry) => entry.projectId)
-          .filter((projectId) => projectMap.has(projectId))
-      )
-    ]
-    const scriptsByProject = new Map<string, ProjectScripts['scripts']>()
-    await Promise.all(
-      scriptProjectIds.map(async (projectId) => {
-        try {
-          const result = await listScripts(projectId)
-          if (result.status === 'ok') scriptsByProject.set(projectId, result.scripts)
-        } catch {
-          // Ignore unreadable project directory during recovery filtering.
-        }
-      })
-    )
-
-    for (const entry of snapshot.scripts) {
-      const project = projectMap.get(entry.projectId)
-      if (!project) continue
-      const script = scriptsByProject
-        .get(entry.projectId)
-        ?.find((candidate) => candidate.id === entry.scriptId)
-      if (!script) continue
-      items.push({
-        id: `script:${project.id}:${script.id}`,
-        kind: 'script',
-        projectId: project.id,
-        projectName: project.name,
-        scriptId: script.id,
-        title: script.name,
-        command: script.command
-      })
-    }
-
-    for (const entry of snapshot.shells) {
-      const project = projectMap.get(entry.projectId)
-      if (!project || !shellIds.has(entry.shellId)) continue
-      items.push({
-        id: `shell:${entry.runId}`,
-        kind: 'shell',
-        projectId: project.id,
-        projectName: project.name,
-        shellId: entry.shellId,
-        title: entry.title
-      })
-    }
-
-    return items
-  }
+  const resolveItems = (snapshot: RecoveryFile): Promise<RecoveryItem[]> =>
+    resolveRecoveryItems(snapshot, {
+      listProjects,
+      listScripts,
+      listGroups,
+      listShells,
+      isDirectory
+    })
 
   return {
     handle(event) {
@@ -301,9 +183,9 @@ export function createSessionRecovery(deps: SessionRecoveryDeps): SessionRecover
       const snapshot = buildSnapshot('crash')
       if (pending !== null && !hasLiveWrites && isEmptySnapshot(snapshot)) return
       if (!isEmptySnapshot(snapshot)) hasLiveWrites = true
-      void enqueue(() => {
-        if (frozen) return Promise.resolve()
-        return persistSnapshot(buildSnapshot('crash'))
+      void enqueue(async () => {
+        if (frozen) return
+        await persistSnapshot(await buildSnapshotWithCwds('crash', false))
       }).catch((error: unknown) => console.warn('[recovery] could not update snapshot', error))
     },
 
@@ -311,7 +193,9 @@ export function createSessionRecovery(deps: SessionRecoveryDeps): SessionRecover
       await enqueue(async () => {
         if (frozen) return
         frozen = true
-        await persistSnapshot(buildSnapshot(reason === 'update' ? 'update' : 'restart'))
+        await persistSnapshot(
+          await buildSnapshotWithCwds(reason === 'update' ? 'update' : 'restart', true)
+        )
       })
     },
 
@@ -363,7 +247,7 @@ export function createSessionRecovery(deps: SessionRecoveryDeps): SessionRecover
       const selected = selectedIds ? items.filter((item) => selectedIds.has(item.id)) : items
 
       await enqueue(async () => {
-        if (!frozen) await persistSnapshot(buildSnapshot('crash'))
+        if (!frozen) await persistSnapshot(await buildSnapshotWithCwds('crash', false))
       })
 
       if (selected.length === 0) {
@@ -406,7 +290,7 @@ export function createSessionRecovery(deps: SessionRecoveryDeps): SessionRecover
       for (const item of selected) {
         if (item.kind === 'shell') {
           await tryRestore(item, `${item.projectName} · ${item.title}`, () =>
-            startShell(item.projectId, item.shellId)
+            startShell(item.projectId, item.shellId, item.cwd ? { cwd: item.cwd } : undefined)
           )
         }
       }
@@ -421,7 +305,7 @@ export function createSessionRecovery(deps: SessionRecoveryDeps): SessionRecover
       pending = null
       hasLiveWrites = true
       await enqueue(async () => {
-        if (!frozen) await persistSnapshot(buildSnapshot('crash'))
+        if (!frozen) await persistSnapshot(await buildSnapshotWithCwds('crash', false))
       })
       emit({ type: 'session-recovery-updated' })
     }

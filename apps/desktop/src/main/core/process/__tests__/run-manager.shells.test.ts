@@ -111,6 +111,41 @@ describe('createRunManager shells', () => {
     await expect(restarting).resolves.toMatchObject({ kind: 'shell', shellId: 'zsh' })
   })
 
+  it('uses options.cwd when it exists and falls back to project.path when missing', async () => {
+    const manager = harness.makeManager({
+      isDirectory: async (target) => target === '/repo' || target === '/other/work'
+    })
+
+    await manager.startShell('p1', 'bash', { cwd: '/other/work' })
+    expect(harness.spawned[0]?.cwd).toBe('/other/work')
+
+    await manager.startShell('p1', 'bash', { cwd: '/deleted/dir' })
+    expect(harness.spawned[1]?.cwd).toBe('/repo')
+  })
+
+  it('resolves run cwds preferring OS lookup, then OSC 7 output, then initial cwd', async () => {
+    const readProcessCwds = vi.fn(async (pids: number[]) => {
+      const map = new Map<number, string>()
+      if (pids.includes(harness.ptys[0]?.pid ?? -1)) {
+        map.set(harness.ptys[0]!.pid, '/live/os-dir')
+      }
+      return map
+    })
+    const manager = harness.makeManager({ readProcessCwds })
+
+    const first = await manager.startShell('p1', 'bash')
+    const second = await manager.startShell('p1', 'bash')
+    harness.ptys[1]?.emitData('\x1b]7;file://localhost/osc7/dir\x07')
+
+    const live = await manager.resolveRunCwds([first.id, second.id])
+    expect(live.get(first.id)).toBe('/live/os-dir')
+    expect(live.get(second.id)).toBe('/osc7/dir')
+
+    const cached = await manager.resolveRunCwds([first.id, second.id], { live: false })
+    expect(cached.get(first.id)).toBe('/repo')
+    expect(cached.get(second.id)).toBe('/osc7/dir')
+  })
+
   it('stops shells together with scripts on dispose', async () => {
     const manager = harness.makeManager()
     await manager.start('p1', 'npm:dev')

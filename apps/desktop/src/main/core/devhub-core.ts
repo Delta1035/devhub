@@ -267,7 +267,8 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
     killOrphans: () => runRegistry.killOrphans(),
     startGroup: (groupId) => groupRunner.start(groupId),
     startScript: (projectId, scriptId) => runs.start(projectId, scriptId),
-    startShell: (projectId, shellId) => runs.startShell(projectId, shellId),
+    startShell: (projectId, shellId, opts) => runs.startShell(projectId, shellId, opts),
+    resolveShellCwds: runs.resolveRunCwds,
     emit: (event) => events.emit(event)
   })
   events.subscribe((event) => recovery.handle(event))
