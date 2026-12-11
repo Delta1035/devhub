@@ -61,6 +61,7 @@ export interface TestHarness {
     interrupt: Mock<ProcessKiller['interrupt']>
     hangup: Mock<ProcessKiller['hangup']>
     forceKill: Mock<ProcessKiller['forceKill']>
+    sweep: Mock<ProcessKiller['sweep']>
   }
   prepareShell: Mock<ShellLocator['prepare']>
   makeManager(overrides?: Partial<RunManagerDeps>): RunManager
@@ -78,7 +79,8 @@ export function createHarness(): TestHarness {
     killer: {
       interrupt: vi.fn<ProcessKiller['interrupt']>(),
       hangup: vi.fn<ProcessKiller['hangup']>(async () => undefined),
-      forceKill: vi.fn<ProcessKiller['forceKill']>(async () => undefined)
+      forceKill: vi.fn<ProcessKiller['forceKill']>(async () => undefined),
+      sweep: vi.fn<ProcessKiller['sweep']>(async () => undefined)
     },
     makeManager: (overrides = {}) =>
       createRunManager({
