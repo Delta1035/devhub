@@ -46,7 +46,7 @@ importers:
     dependencies:
       '@electron-toolkit/utils':
         specifier: ^4.0.0
-        version: 4.0.0(electron@44.5.1)
+        version: 4.0.0(electron@45.6.0)
       electron-updater:
         specifier: 6.8.11
         version: 6.8.11
@@ -71,7 +71,7 @@ importers:
         version: 8.6.2
       '@capawesome/capacitor-live-update':
         specifier: 8.8.2
-        version: 8.8.2(@capacitor/core@8.6.2)(electron@44.5.1)
+        version: 8.8.2(@capacitor/core@8.6.2)(electron@45.6.0)
       '@devhub/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -136,8 +136,8 @@ importers:
         specifier: ^0.5.2
         version: 0.5.2
       electron:
-        specifier: ^44.5.1
-        version: 44.5.1
+        specifier: ^45.6.0
+        version: 45.6.0
       electron-builder:
         specifier: ^26.18.0
         version: 26.18.0(electron-builder-squirrel-windows@26.18.0)
@@ -267,7 +267,7 @@ importers:
         version: 8.6.2
       '@capawesome/capacitor-live-update':
         specifier: 8.8.2
-        version: 8.8.2(@capacitor/core@8.6.2)(electron@44.5.1)
+        version: 8.8.2(@capacitor/core@8.6.2)(electron@45.6.0)
     devDependencies:
       '@capacitor/cli':
         specifier: 8.6.2
@@ -1190,8 +1190,8 @@ packages:
   '@dotenvx/primitives@0.8.0':
     resolution: {integrity: sha512-VYJy0uhFm9zTJ1TxBaW/pA8bjbOM/OttaNMwZ1RHG4JKyRG7DhSdiqD1ipQoAyoD22olUtxbP78W9xY3Wd11bg==}
 
-  '@electron-internal/extract-zip@1.0.5':
-    resolution: {integrity: sha512-+bqFCP98pLI0Tt0XQo1TmlXtwjWchISndDOxCkEcIuUgXWpBnLyRI+2DU+mesvnMMX6L1XDqYNA0lXNDHd/yiA==}
+  '@electron-internal/extract-zip@1.0.11':
+    resolution: {integrity: sha512-CJnEAEpghOV29cBCQCLUptZOwW4ttzFuSvGsRHwSbbSb03C/mo5crmt8Q3dpS1AC2L/KtYS3I1R+DSAHaUzZjA==}
     engines: {node: '>=22.12.0'}
 
   '@electron-toolkit/eslint-config-prettier@3.0.1':
@@ -3392,8 +3392,8 @@ packages:
   '@types/ms@2.1.0':
     resolution: {integrity: sha512-GsCCIZDE/p3i96vtEqx+7dBUGXrc7zeSK3wwPHIaRThS+9OhWIXRqzs4d6k1SVU8g91DrNRWxWUGhp5KXQb2VA==}
 
-  '@types/node@24.19.2':
-    resolution: {integrity: sha512-93d49wCWJkCyN87MxLpNN6KXPCwFw7bVUg79mGUV1OS40JGWwVCr8n61DXCSqz7CV6/VfPkb7xec7uP2M+QHWQ==}
+  '@types/node@24.19.4':
+    resolution: {integrity: sha512-s04odlR3ksJrLu7QLi+pddkWLD0RmSbcP9KuWn2/ozQKAp/YgwBC/6x9kJj8yAzZnGPfxePm7zm7nysVPCRagw==}
 
   '@types/node@26.6.11':
     resolution: {integrity: sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ==}
@@ -4402,8 +4402,8 @@ packages:
     resolution: {integrity: sha512-bO3y10YikuUwUuDUQRM4KfwNkKhnpVO7IPdbsrejwN9/AABJzzTQ4GeHwyzNSrVO+tEH3/Np255a3sVZpZDjvg==}
     engines: {node: '>=8.0.0'}
 
-  electron@44.5.1:
-    resolution: {integrity: sha512-lx7AYoFIiyvEvgvpyWO9kOC60xtNPpiPZAth6Fmg9NutzpCAMLwpUlaBY2EXfZyIgUdzEmLMj9KvK0Vrokl1yQ==}
+  electron@45.6.0:
+    resolution: {integrity: sha512-VdYIieKa8Ym/xH5PSaxguULWw1UA8MI9/EJO3h7H/JkUMNKAPhHoeEj4E/qEleexDBADoyhLcvpJ/KKdZ0LBBg==}
     engines: {node: '>= 22.12.0'}
     hasBin: true
 
@@ -7225,12 +7225,12 @@ packages:
     resolution: {integrity: sha512-EvRlUt/QqAEvXdQeRMYUfwOQsfzpDztykrG2owGEE/rBOBoYv9uF39ZzsNDh4lTFHhTr2XOZjKkYgueD12ZmGA==}
     engines: {node: '>=18.17'}
 
-  undici@7.30.0:
-    resolution: {integrity: sha512-dkrQXeHSaoamnItlYbmzG0wFYrM0ZwDxCIg0A7aKjTyyhh9svRzCNFEzV+Vm05/yehjCzjDZ31KXfGEjYSztDQ==}
-    engines: {node: '>=20.18.1'}
-
   undici@7.30.2:
     resolution: {integrity: sha512-mLyPQnHwUxaM/rideoK/+KL8DaAJLRl4aBCfmX444aCSLnIaomqPLtNRe2jdCYcsk5wZzXrDIQC8ZeYNRAYyIA==}
+    engines: {node: '>=20.18.1'}
+
+  undici@7.30.3:
+    resolution: {integrity: sha512-Zlb+QdzEW3+j3Yt5GyAycC7nFHhrGQaZhK0C65WWslTvEh11sN3G5EkBkboFt+dcNZEGSFuK3XoDSq6YqmXo5Q==}
     engines: {node: '>=20.18.1'}
 
   unicode-canonical-property-names-ecmascript@2.0.1:
@@ -9049,18 +9049,18 @@ snapshots:
     dependencies:
       '@capacitor/core': 8.6.2
 
-  '@capawesome/capacitor-live-update@8.8.2(@capacitor/core@8.6.2)(electron@44.5.1)':
+  '@capawesome/capacitor-live-update@8.8.2(@capacitor/core@8.6.2)(electron@45.6.0)':
     dependencies:
       '@capacitor/core': 8.6.2
-      '@capawesome/electron-live-update': 0.1.0(electron@44.5.1)
+      '@capawesome/electron-live-update': 0.1.0(electron@45.6.0)
     transitivePeerDependencies:
       - electron
 
-  '@capawesome/electron-live-update@0.1.0(electron@44.5.1)':
+  '@capawesome/electron-live-update@0.1.0(electron@45.6.0)':
     dependencies:
       yauzl: 3.4.0
     optionalDependencies:
-      electron: 44.5.1
+      electron: 45.6.0
 
   '@docsearch/css@3.8.2': {}
 
@@ -9108,7 +9108,7 @@ snapshots:
 
   '@dotenvx/primitives@0.8.0': {}
 
-  '@electron-internal/extract-zip@1.0.5': {}
+  '@electron-internal/extract-zip@1.0.11': {}
 
   '@electron-toolkit/eslint-config-prettier@3.0.1(eslint@9.39.5(jiti@2.7.0))(prettier@3.10.1)':
     dependencies:
@@ -9134,9 +9134,9 @@ snapshots:
     dependencies:
       '@types/node': 26.6.6
 
-  '@electron-toolkit/utils@4.0.0(electron@44.5.1)':
+  '@electron-toolkit/utils@4.0.0(electron@45.6.0)':
     dependencies:
-      electron: 44.5.1
+      electron: 45.6.0
 
   '@electron/asar@3.4.1':
     dependencies:
@@ -9168,12 +9168,12 @@ snapshots:
     dependencies:
       debug: 4.4.3
       env-paths: 3.0.0
-      graceful-fs: 4.2.11
+      graceful-fs: 4.2.12
       progress: 2.0.3
-      semver: 7.8.5
+      semver: 7.8.6
       sumchecker: 3.0.1
     optionalDependencies:
-      undici: 7.30.0
+      undici: 7.30.3
     transitivePeerDependencies:
       - supports-color
 
@@ -11483,7 +11483,7 @@ snapshots:
 
   '@types/fs-extra@8.1.5':
     dependencies:
-      '@types/node': 26.6.6
+      '@types/node': 26.6.11
 
   '@types/fs-extra@9.0.13':
     dependencies:
@@ -11526,7 +11526,7 @@ snapshots:
 
   '@types/ms@2.1.0': {}
 
-  '@types/node@24.19.2':
+  '@types/node@24.19.4':
     dependencies:
       undici-types: 7.24.6
 
@@ -12331,7 +12331,7 @@ snapshots:
 
   chrome-launcher@0.15.2:
     dependencies:
-      '@types/node': 26.6.6
+      '@types/node': 26.6.11
       escape-string-regexp: 4.0.0
       is-wsl: 2.2.0
       lighthouse-logger: 1.4.2
@@ -12340,7 +12340,7 @@ snapshots:
 
   chromium-edge-launcher@0.3.0:
     dependencies:
-      '@types/node': 26.6.6
+      '@types/node': 26.6.11
       escape-string-regexp: 4.0.0
       is-wsl: 2.2.0
       lighthouse-logger: 1.4.2
@@ -12732,11 +12732,11 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  electron@44.5.1:
+  electron@45.6.0:
     dependencies:
-      '@electron-internal/extract-zip': 1.0.5
+      '@electron-internal/extract-zip': 1.0.11
       '@electron/get': 5.1.0
-      '@types/node': 24.19.2
+      '@types/node': 24.19.4
     transitivePeerDependencies:
       - supports-color
 
@@ -16157,10 +16157,10 @@ snapshots:
 
   undici@6.29.1: {}
 
-  undici@7.30.0:
-    optional: true
-
   undici@7.30.2: {}
+
+  undici@7.30.3:
+    optional: true
 
   unicode-canonical-property-names-ecmascript@2.0.1: {}
 
