@@ -37,6 +37,7 @@ describe('RunManager stop failures', () => {
     ])
     expect(harness.killer.interrupt).toHaveBeenCalledTimes(1)
     expect(harness.killer.forceKill).not.toHaveBeenCalled()
+    expect(harness.killer.sweep).not.toHaveBeenCalled()
     expect(manager.list()).toEqual([run])
     expect(updatedStates(harness, run)).toEqual([
       { status: 'running', stopped: false },

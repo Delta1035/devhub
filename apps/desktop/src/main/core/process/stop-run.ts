@@ -15,7 +15,8 @@ export interface StopDeps {
 
 /**
  * Stops a run in two phases (ADR 0003): a polite interrupt / hangup, then a forced kill of
- * the whole tree once the grace period runs out. Resolves when the run has exited.
+ * the whole tree once the grace period runs out, and finally a sweep of whatever the session
+ * still holds. Resolves when the run has exited.
  */
 export function stopEntry(entry: RunEntry, deps: StopDeps): Promise<void> {
   if (entry.stopPromise) return entry.stopPromise
@@ -72,6 +73,8 @@ async function stopRunningEntry(entry: RunEntry, deps: StopDeps): Promise<void> 
   } finally {
     stopAnswering()
   }
+  // The root may exit while daemons it started keep holding ports; only a sweep ends those.
+  await killer.sweep(entry.run.pid)
   await entry.exited
 }
 

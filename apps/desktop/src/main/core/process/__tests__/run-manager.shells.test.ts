@@ -90,6 +90,7 @@ describe('createRunManager shells', () => {
     harness.ptys[0]?.emitExit(129)
     await stopping
     expect(manager.list()[0]).toMatchObject({ status: 'exited', stopped: true })
+    expect(harness.killer.sweep).toHaveBeenCalledWith(run.pid)
   })
 
   it('force-kills a shell whose tree ignores the hang-up', async () => {

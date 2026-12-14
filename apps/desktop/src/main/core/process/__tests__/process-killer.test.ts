@@ -42,6 +42,12 @@ describe('createProcessKiller on win32', () => {
       createProcessKiller({ platform: 'win32', execFile }).forceKill(42)
     ).resolves.toBeUndefined()
   })
+
+  it('does not sweep: a tree whose root is gone cannot be listed', async () => {
+    const execFile = vi.fn(async () => undefined)
+    await createProcessKiller({ platform: 'win32', execFile }).sweep(42)
+    expect(execFile).not.toHaveBeenCalled()
+  })
 })
 
 describe('createProcessKiller on linux', () => {
@@ -78,6 +84,42 @@ describe('createProcessKiller on linux', () => {
     })
     await createProcessKiller({ platform: 'linux', kill, listSession }).forceKill(42)
     expect(kill).toHaveBeenCalledWith(-42, 'SIGKILL')
+  })
+
+  it('sweeps the group and the session with SIGTERM, then SIGKILL', async () => {
+    const kill = vi.fn()
+    // The root (42) is gone; a daemon it started (50) still holds a port.
+    const listSession = vi.fn(async () => [50])
+    await createProcessKiller({
+      platform: 'linux',
+      kill,
+      listSession,
+      delay: async () => undefined
+    }).sweep(42)
+    expect(listSession).toHaveBeenCalledTimes(2)
+    expect(kill.mock.calls).toEqual([
+      [-42, 'SIGTERM'],
+      [50, 'SIGTERM'],
+      [-42, 'SIGKILL'],
+      [50, 'SIGKILL']
+    ])
+  })
+
+  it('sweeps the group even when the session cannot be listed', async () => {
+    const kill = vi.fn()
+    const listSession = vi.fn(async () => {
+      throw new Error('no /proc')
+    })
+    await createProcessKiller({
+      platform: 'linux',
+      kill,
+      listSession,
+      delay: async () => undefined
+    }).sweep(42)
+    expect(kill.mock.calls).toEqual([
+      [-42, 'SIGTERM'],
+      [-42, 'SIGKILL']
+    ])
   })
 
   it('ignores groups that are already gone', async () => {
