@@ -42,6 +42,7 @@ devhub/                        pnpm monorepo
 │       │       ├── health/          运行中脚本的就绪检查：启动中 / 就绪 / 无响应（ADR 0011）
 │       │       ├── history/         运行历史、异常中断恢复与每次运行的持久化日志（ADR 0015）
 │       │       ├── schedules/       定时任务：规则计算、schedules.json 持久化与触发（ADR 0032）
+│       │       ├── repositories/    多平台仓库：平台适配器、同步缓存、绑定/克隆与凭据抽象（ADR 0034）
 │       │       ├── net/             本地端口连通性检测、HTTP 检查
 │       │       └── fs/              文件系统小工具；finder.ts：按候选位置查找已安装程序
 │       ├── preload/           暴露 window.devhub（DevhubApi）、window.devhubEvents（事件订阅）与 window.devhubShell（ShellApi）
@@ -81,6 +82,7 @@ React UI ──> @renderer/api ──> DevhubApi (packages/shared)
 - 移动端导航：`App` 挂载时订阅工作区查询；返回前台时重扫，打开窄屏抽屉时不重复重扫。窄屏项目行只挂载按钮与更多菜单入口，菜单操作在打开时才挂载；宽屏保留右键菜单、更多操作和编辑器按钮（已移除悬浮卡片以避免遮挡与误触）。
 - 窄屏侧栏首次展开时先显示静态骨架，Sheet 的进入动画结束后才挂载真实侧栏；取消展开后仍保留骨架状态，再次打开可继续等待动画。真实侧栏挂载过一次后，后续打开直接显示内容；偏好减少动态效果时立即显示内容。
 - 功能导航布局（#117）：`features/sidebar/sidebar.tsx` 只承载「项目」「批量」「运行中」三个稳定入口及选中态/运行数量提示；项目列表与详情由 `features/projects/project-workspace.tsx` 在右侧内容区组合，批量由 `BatchWorkspace` 自持列表与详情，运行中由 `features/runs/running-workspace.tsx` 展示脚本和批量任务。窄屏抽屉只挂载功能导航，选择入口后关闭，桌面端与远程网页共用同一布局。
+- 仓库导航（#150）：侧栏新增「仓库」入口，`features/repositories/` 提供连接管理、仓库搜索筛选、详情、待办与克隆/绑定流程；远程端只展示只读仓库信息，本地操作通过 `shell` 可用性隐藏。
 - 功能导航与项目列表布局（#120）：桌面端左侧功能导航栏为 56px 紧凑图标栏，保留图标、角标提示与右侧悬浮提示（Tooltip）；项目列表宽度调整（`useResizableWidth`）移入 `features/projects/project-workspace.tsx` 的项目列表区，持久化键为 `devhub.projectListWidth` 并兼容旧键；全局搜索弹窗基于设计令牌统一浅色与暗色模式。
 
 这些边界由 ESLint 强制（见根目录 `eslint.config.mjs`）。
@@ -122,6 +124,7 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 - `pnpm check` 包含格式、架构 lint、类型检查和测试；E2E 驱动真实 Electron 构建产物。
 - 主进程在 Electron ready 前不因重复启动提前创建窗口，由正常启动流程在 ready 后显示。Linux 单实例锁失败时，仅清理由本机已退出 PID 持有且链接未被替换的 `SingletonLock` / `SingletonSocket` / `SingletonCookie`，再重试一次；无法恢复时显示启动错误，活实例的重复启动仍只激活原窗口。
 - E2E 从启动起捕获 Electron stdout / stderr；失败或关闭超过 10 秒时保存退出状态与系统进程快照至 `test-results`，随 CI 失败产物上传。诊断不扩大测试超时，也不吞掉活应用的关闭错误。
+- E2E 默认以 `DEVHUB_E2E_HEADLESS=1` 启动：主进程不显示主窗口与手机网页窗口，避免弹窗抢占本机焦点；验证真实窗口可见性的用例用 `launchDevhub({ headless: false })` 显式有界面，`DEVHUB_E2E_HEADLESS=0 pnpm e2e` 可全局临时看界面（#180）。隐藏窗口仍可被 Playwright 驱动并正常截图。
 - CI 的独立依赖审计任务展示全部依赖告警并保存原始 JSON；目前为报告模式，网络或格式错误仍失败（ADR 0012）。
 - 提交信息由 husky `commit-msg` 钩子与 CI `commit-messages` 任务校验（`scripts/commit-msg.mjs`）；`pnpm release` 经 `apps/desktop` 的 `version` 生命周期调用 `scripts/changelog.mjs` 生成 `CHANGELOG.md` 段落，Release 工作流以其作为 Release 正文（ADR 0026）。仓库根的 `scripts/*.mjs` 是零依赖 Node 脚本，测试为同名 `*.test.mjs`（`node --test`，包含在 `pnpm test` 中）。
 - 发版保护：`pnpm release` 先运行 `scripts/release-guard.mjs`，要求当前在 `main`、工作区干净、与 `origin/main` 完全同步，且最新的 `v*` tag 在 HEAD 的历史中，否则报错退出（#63）。发版提交必须落在 main 上，否则 `git describe` 找不到上一个 tag，下一次的 CHANGELOG 会重复列出已发布的提交。
@@ -130,17 +133,15 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 
 ## 领域模型（`packages/shared/src/domain.ts`）
 
-| 概念           | 说明                                                                                                |
-| -------------- | --------------------------------------------------------------------------------------------------- |
-| Project        | 一个被管理的代码目录（已实现，存于 `projects.json`）；由工作区发现的带 `workspaceId`                |
-| Workspace      | 自动发现并同步其中项目的目录：扫描层数、已排除路径；存于 `workspaces.json`（ADR 0018）              |
-| Script         | 可运行命令，来源：npm / maven / gradle / custom / go / python                                       |
-| ProjectScripts | 扫描结果：`status`（ok/missing）、脚本、探测器警告                                                  |
-| Group          | 批量任务：跨项目的一次性/持续脚本列表，并行或串行（带完成/就绪条件）；存于 `groups.json`            |
-| Run            | 终端标签里的一个进程：`script`（识别出的脚本）或 `shell`（交互式终端）；状态、PID、退出码           |
-| `.devhub.yaml` | 项目内可选配置：自定义脚本（ADR 0008），由 `detectors/config-detector.ts` 读取                      |
-| RunHealth      | 运行中脚本的就绪状态：starting / ready / unhealthy，与 Run 分开推送（ADR 0011）                     |
-| RunRecord      | 脚本执行记录：running / finished / interrupted、时间、退出码、是否用户停止；存于 `run-history.json` |
+| Group | 批量任务：跨项目的一次性/持续脚本列表，并行或串行（带完成/就绪条件）；存于 `groups.json` |
+| Run | 终端标签里的一个进程：`script`（识别出的脚本）或 `shell`（交互式终端）；状态、PID、退出码 |
+| `.devhub.yaml` | 项目内可选配置：自定义脚本（ADR 0008），由 `detectors/config-detector.ts` 读取 |
+| RunHealth | 运行中脚本的就绪状态：starting / ready / unhealthy，与 Run 分开推送（ADR 0011） |
+| RunRecord | 脚本执行记录：running / finished / interrupted、时间、退出码、是否用户停止；存于 `run-history.json` |
+| RepositoryConnection | 一个远端平台账号/实例，不含令牌；能力矩阵描述平台支持范围 |
+| Repository | 远端仓库，含平台 remoteId、连接、命名空间与克隆地址；存于 `repositories.json` |
+| RepositoryBinding | 远端仓库与本地 Project 的显式关联，不耦合删除 |
+| WorkItem | 分配的 Issue、创建的 PR/MR 或请求评审的 PR/MR |
 
 - 手动置顶：`Project` 与 `Group` 以可选的 `pinnedAt` 随各自 JSON 记录持久化；排序时置顶优先于活动状态与默认顺序。置顶 API 对已鉴权远程客户端开放，并通过 `projects-updated` / `groups-updated` 事件同步各端。
 
@@ -168,10 +169,10 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 
 - `pty.ts`：`PtySpawner` 接口 + node-pty 实现；命令经平台 shell 执行。
 - 子进程环境（`core/env/`，ADR 0024）：不直接继承 DevHub 的环境，而是在每次启动前调用 `createLaunchEnvResolver`。Windows 读注册表 Environment，修复并补全 PATH（`windows-env.ts`，缓存 5 秒）；Linux / macOS 每个会话用 `$SHELL -ilc` 捕获一次环境（`shell-env.ts`）；失败时退回继承的环境。真正的 I/O 在 `env-readers.ts` 中，通过注入使用。RunManager、编辑器和系统终端统一使用解析后的环境。
-- `process-killer.ts`：两阶段停止。Windows：Ctrl+C → `taskkill /T /F`；Linux：进程组 SIGTERM → SIGKILL。
+- `process-killer.ts`：两阶段停止。Windows：Ctrl+C → `taskkill /T /F`；Linux：进程组 SIGTERM → SIGKILL。另有 `sweep` 清扫停止后仍存活的会话成员（Linux：SIGTERM → 500ms → SIGKILL；Windows 无法枚举根进程已退出的树，故为空操作）。
 - `run-manager.ts`：对外 API 与输入校验；脚本每个只保留最新一次运行；交互式 shell 每个项目可多个（ADR 0005）；`dispose()` 停止全部运行。
 - `run-entry.ts`：启动一个运行（spawn、输出缓冲最近 512 KB、退出时更新状态）；`stop-run.ts`：两阶段停止一个运行，并发停止共享一次结果，停止失败时恢复未退出运行的状态并允许重试。
-- 停止：脚本先 `interrupt`（Ctrl+C / SIGTERM），shell 用 `hangup`（SIGHUP / `taskkill /T`）；超时后 `forceKill`，Linux 上同时扫描整个会话。
+- 停止：脚本先 `interrupt`（Ctrl+C / SIGTERM），shell 用 `hangup`（SIGHUP / `taskkill /T`）；超时后 `forceKill`，Linux 上同时扫描整个会话；结束时无论根进程是否已退出都执行一次 `sweep`（#187），因为 nginx 这类守护进程把 SIGHUP 当作重载，会比根进程活得久并继续占用端口。自然退出的运行不清扫。
 - `batch-prompt.ts`：Windows 停止脚本时自动回答 cmd 的「终止批处理操作吗(Y/N)?」。
 - `run-registry.ts` + `process-identity.ts`：把运行的 pid 与进程启动时间记入 `runs.json`，崩溃后下次启动发现仍存活的进程并提示用户处理。
 - `createDevhubCore` 返回 `DevhubCore`（`DevhubApi` + `dispose`）；主进程在 `before-quit` 中等待 `dispose()`（最多 10 秒）。
@@ -188,7 +189,7 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 ## 事件推送（见 ADR 0004）
 
 - `DevhubEvents.subscribe` 独立于 `DevhubApi`：请求-响应走自动映射的 IPC，推送走 `devhubEventChannel`（主进程 `webContents.send` → preload → `@renderer/api` 的 `events`）。远程端改用 SSE（`GET /api/v1/events`，ADR 0022）。
-- 事件：`run-updated`、`run-removed`、`run-output`（带流偏移量）、`run-health`（就绪状态，ADR 0011）、`history-updated`（历史处理完成，ADR 0015）、`group-updated`（批量任务进度）、`settings-updated`、`projects-updated`（工作区同步改变了项目或扫描结果，ADR 0018）。
+- 事件：`run-updated`、`run-removed`、`run-output`（带流偏移量）、`run-health`（就绪状态，ADR 0011）、`history-updated`（历史处理完成，ADR 0015）、`group-updated`（批量任务进度）、`settings-updated`、`projects-updated`（工作区同步改变了项目或扫描结果，ADR 0018）、`repositories-updated`（连接、同步缓存或本地绑定变化，ADR 0034）。
 - 设置分两处（ADR 0007）：影响 core 行为的存 `settings.json`；纯显示偏好（深色/浅色/跟随系统模式、终端字号等）存 renderer 的 localStorage（`lib/appearance.ts`、`terminal-prefs.ts`）。全局消息与通知总线（`lib/notifications.ts`）统一协调即时 Toast 浮层与顶栏 Bell 通知中心沉淀。组件只用语义 token（`bg-primary`，运行状态用 `success` / `warning` / `info`），不写死颜色。renderer 用事件直接更新 TanStack Query 缓存（`useRunEventsSync`，在 App 挂载一次）。
 - 终端：先订阅再取 `getRunOutput` 快照，用 shared 的 `OutputCursor` 去重拼接；core 中输出按 16 ms 合并后推送。
 - renderer 的 `terminal-sessions.ts` 为每个运行保留一个 xterm 实例（切换标签只移动 DOM 节点，关闭标签时释放）；只有可见终端使用 WebGL。快捷键在 `terminal-keys.ts`，外观偏好（主题、字号、渲染方式）在 `terminal-prefs.ts`。
@@ -203,6 +204,17 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 - 新建或编辑的批量步骤以 `executionKind` 区分 `oneShot` 与 `persistent`：前者等待退出码 0，后者等待输出、端口、HTTP 或延时就绪，并在就绪后继续监听 Run 退出事件。并行与串行都使用这套判定；旧步骤缺少类型时保持旧执行语义，编辑保存后写入明确类型。步骤分别使用 `completed` / `ready` / `stopped` / `failed`，包含持续步骤的启动流程使用批量状态 `ready`；持续任务异常退出后批量状态转为 `failed`。
 - 「正在运行的批量任务」由 shared 的 `activeGroups(states, runs)` 从最近执行状态与实时 Run 推导（执行中，或执行结束但步骤的 `runId` 仍未退出），不新增 API；renderer 经 `features/groups/use-active-groups.ts` 用于侧栏常驻条、「批量」标签、标题栏与脚本行徽标。
 - Windows 使用 NSIS 安装向导，`build/installer.nsh` 的 nsDialogs 目录页在浏览选择时更新输入框、手动输入时预览最终路径，统一规范新选目录为 `devhub` 尾目录，并保留原安装位置及静默升级路径（ADR 0014）。
+
+## 多平台仓库管理（`core/repositories/`，ADR 0034）
+
+- shared 定义 `RepositoryConnection`、`Repository`、`RepositoryBinding`、`RepositoryView`、`RepositoryDetail`、`WorkItem` 与 `Pipeline`；远端仓库不替代本地 `Project`，两者通过绑定关联。
+- `adapters.ts` 注册 GitHub、Gogs、Gitee、Gitea、GitLab；forge 适配器共享实现但保留各平台 API 版本与分页参数，GitLab 独立处理 Namespace/Project、Merge Request 与 Pipeline。
+- `provider-utils.ts` 校验实例地址：github.com 使用公共 API，其他地址要求 HTTPS（回环地址除外），拒绝 URL 内凭据、查询参数与片段。
+- `http-client.ts` 负责 Bearer 请求、分页、超时与无令牌泄漏的错误映射；`repositories.json` 原子保存连接、仓库、绑定、工作项与 Pipeline 缓存。
+- `repository-service.ts` 串行更新每个连接的缓存，读取全部成功后才替换，失败保留旧缓存并记录 `lastError`；远端仓库 ID 以连接内 remoteId 保持稳定。
+- 令牌只由 `repository-token-vault.ts` 经 Electron `safeStorage` 加密保存；core 只依赖 `CredentialVault` 接口，Linux `basic_text` 与不可用安全后端会被拒绝。
+- `clone-project.ts` 使用无 shell 的 git argv 和临时目录原子落地；HTTPS 令牌通过 `GIT_ASKPASS` 与子进程环境传入，不写入 URL、命令行或普通 JSON。克隆成功后注册本地项目并建立绑定。
+- `DevhubApi` 的仓库查看方法可远程访问；连接、断开、克隆、绑定和解绑为 `local`。renderer 在远程端隐藏本地入口。
 
 ## 安全
 
@@ -222,3 +234,9 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 - `schedule-service.ts` 使用 `schedules.json` 串行持久化，负责恢复启用任务、计算下一次执行、在停机恢复时跳过错过的计划，并通过注入的 `ScheduleTargetExecutor` 调用 `RunManager` / `GroupRunner`。
 - 定时任务只在 DevHub 进程存活期间执行。目标已在运行时默认记录跳过；配置停止后重跑时先停止同一目标，再启动一次新运行。调度锁确保同一任务不会并发触发。
 - `DevhubApi` 的定时任务方法由 IPC 与远程 HTTP 自动映射；`schedules-updated` 事件让 renderer 和远程客户端更新列表与最近结果。renderer 的 `features/schedules/` 只负责表单、展示和 API 绑定，规则转换与校验放在独立的 `schedule-draft.ts`。
+
+## 会话恢复（`core/recovery/`，#174）
+
+- `packages/shared/src/recovery.ts` 定义会话恢复原因（`update` / `crash` / `restart`）、可恢复条目（批量任务、独立运行脚本、交互式终端）以及选择/恢复结果契约；`DevhubApi` 提供 `getSessionRecovery`、`restoreSessionRecovery`、`dismissSessionRecovery`，并由 `session-recovery-updated` 事件同步。
+- `session-recovery.ts` 监听 `run-updated` / `run-removed` / `group-updated` 实时将活跃任务（借助 `activeGroups` 去重批量任务覆盖的脚本）写入 `session-recovery.json`，空闲时保持磁盘无多余文件。`core.dispose(reason)` 在停止任何进程前先幂等冻结快照，确保更新（`update`）与正常退出（`restart`）能准确保留退出前任务；崩溃未执行 `dispose` 时保留现场（`crash`）。
+- 恢复时校验项目、脚本、批量任务与可用 shell 是否仍存在；若崩溃遗留进程（`runRegistry.orphans()`）仍存活，一键恢复前先结束遗留进程树再按「批量任务 → 独立脚本 → 交互式终端」顺序重启选中项。renderer 的纯逻辑放在 `features/recovery/recovery-model.ts`，由 `RecoveryDialog` 在应用入口弹窗提示。

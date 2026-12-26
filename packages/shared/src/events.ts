@@ -25,6 +25,9 @@ export type DevhubEvent =
   | { type: 'settings-updated'; settings: Settings }
   /** Projects or workspaces changed in the core (a rescan, a workspace edit); refetch both. */
   | { type: 'projects-updated' }
+  /** Pending session recovery prompt changed (restored or dismissed). */
+  | { type: 'session-recovery-updated' }
+  | { type: 'repositories-updated' }
 
 export interface DevhubEvents {
   /** Returns a function that cancels the subscription. */

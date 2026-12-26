@@ -27,7 +27,13 @@ export async function openWebApp(
     app.waitForEvent('window'),
     app.evaluate(
       ({ BrowserWindow }, { target, width, height }) => {
-        const window = new BrowserWindow({ width, height, useContentSize: true })
+        const window = new BrowserWindow({
+          width,
+          height,
+          useContentSize: true,
+          // Match the main window: no visible phone browser during E2E.
+          show: process.env.DEVHUB_E2E_HEADLESS !== '1'
+        })
         void window.loadURL(target)
       },
       { target: url, ...size }

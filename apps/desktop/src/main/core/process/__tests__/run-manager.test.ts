@@ -140,6 +140,23 @@ describe('createRunManager', () => {
     expect(manager.list()[0]).toMatchObject({ status: 'exited', exitCode: 130, stopped: true })
   })
 
+  it('sweeps the session after the root exits, so daemons it started cannot keep a port', async () => {
+    const manager = makeManager()
+    const run = await manager.start('p1', 'npm:dev')
+    const stopping = manager.stop(run.id)
+    ptys[0]?.emitExit(130)
+    await stopping
+    expect(killer.sweep).toHaveBeenCalledExactlyOnceWith(run.pid)
+  })
+
+  it('does not sweep a run that exited on its own', async () => {
+    const manager = makeManager()
+    const run = await manager.start('p1', 'npm:dev')
+    ptys[0]?.emitExit(0)
+    await manager.stop(run.id)
+    expect(killer.sweep).not.toHaveBeenCalled()
+  })
+
   it('force-kills the tree when the grace period runs out', async () => {
     const manager = makeManager()
     const run = await manager.start('p1', 'npm:dev')

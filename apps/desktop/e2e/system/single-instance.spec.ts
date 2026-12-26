@@ -18,7 +18,8 @@ test('a second desktop launch restores the hidden window instead of starting ano
   launchDevhub,
   workDir
 }) => {
-  const { app, page } = await launchDevhub()
+  // Restoring a window on second launch is only observable with a real window.
+  const { app, page } = await launchDevhub({ headless: false })
   const mainPid = app.process().pid
   const windowVisible = () =>
     app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible() ?? false)

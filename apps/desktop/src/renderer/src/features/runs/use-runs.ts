@@ -38,6 +38,9 @@ export function useRunEventsSync(): void {
           )
         } else if (event.type === 'run-health') {
           applyHealthEvent(queryClient, event)
+        } else if (event.type === 'session-recovery-updated') {
+          void queryClient.invalidateQueries({ queryKey: ['session-recovery'] })
+          void queryClient.invalidateQueries({ queryKey: ['orphaned-runs'] })
         }
       }),
     [queryClient]

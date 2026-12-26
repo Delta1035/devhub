@@ -20,6 +20,13 @@ export interface ProcessKiller {
    */
   hangup(pty: PtyProcess): Promise<void>
   forceKill(pid: number): Promise<void>
+  /**
+   * Ends what a stopped run left behind. The root can exit while daemons it started keep
+   * running — nginx reloads on SIGHUP instead of quitting — so the session gets SIGTERM and
+   * then SIGKILL. Windows cannot list the leftovers of a tree whose root is gone, so there
+   * it relies on `forceKill` while the root is still alive.
+   */
+  sweep(pid: number): Promise<void>
 }
 
 export interface ProcessKillerDeps {
@@ -28,7 +35,11 @@ export interface ProcessKillerDeps {
   kill?: (pid: number, signal: NodeJS.Signals) => void
   /** Pids whose session id is `sessionId` (Linux, from /proc). */
   listSession?: (sessionId: number) => Promise<number[]>
+  delay?: (ms: number) => Promise<void>
 }
+
+/** How long leftovers may take to end on SIGTERM before they are killed. */
+const sweepGraceMs = 500
 
 const execFileAsync = promisify(execFile)
 
@@ -36,7 +47,8 @@ export function createProcessKiller({
   platform,
   execFile: exec = (file, args) => execFileAsync(file, args, { windowsHide: true }),
   kill = (pid, signal) => process.kill(pid, signal),
-  listSession = listSessionFromProc
+  listSession = listSessionFromProc,
+  delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 }: ProcessKillerDeps): ProcessKiller {
   /** Sends a signal, ignoring targets that are already gone. */
   const signal = (target: number, name: NodeJS.Signals): void => {
@@ -59,7 +71,8 @@ export function createProcessKiller({
     return {
       interrupt: (pty) => pty.write('\x03'),
       hangup: (pty) => forceKill(pty.pid),
-      forceKill
+      forceKill,
+      sweep: async () => undefined
     }
   }
 
@@ -69,6 +82,13 @@ export function createProcessKiller({
       signal(-pty.pid, 'SIGHUP')
     },
     async forceKill(pid) {
+      signal(-pid, 'SIGKILL')
+      for (const member of await listSession(pid).catch(() => [])) signal(member, 'SIGKILL')
+    },
+    async sweep(pid) {
+      signal(-pid, 'SIGTERM')
+      for (const member of await listSession(pid).catch(() => [])) signal(member, 'SIGTERM')
+      await delay(sweepGraceMs)
       signal(-pid, 'SIGKILL')
       for (const member of await listSession(pid).catch(() => [])) signal(member, 'SIGKILL')
     }

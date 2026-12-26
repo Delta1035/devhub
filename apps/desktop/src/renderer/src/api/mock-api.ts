@@ -23,6 +23,7 @@ import {
 } from './mock-data'
 import { mockEvents } from './mock-events'
 import { createMockScheduleApi } from './mock-schedules'
+import { createMockRepositoryApi } from './mock-repositories'
 import {
   mockAddWorkspace,
   mockGetAppInfo,
@@ -205,6 +206,15 @@ export function createMockApi(): DevhubApi {
     async dismissOrphanedRuns(): Promise<void> {
       await Promise.resolve()
     },
+    async getSessionRecovery() {
+      return null
+    },
+    async restoreSessionRecovery() {
+      return { restoredCount: 0, failed: [] }
+    },
+    async dismissSessionRecovery(): Promise<void> {
+      await Promise.resolve()
+    },
     async listRuns(): Promise<Run[]> {
       return [...runs]
     },
@@ -365,6 +375,7 @@ export function createMockApi(): DevhubApi {
       ]
     },
     ...scheduleApi,
+    ...createMockRepositoryApi(),
     listEditors: mockListEditors,
     openInEditor: mockOpenInEditor,
     getSystemTerminal: mockGetSystemTerminal,

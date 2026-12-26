@@ -50,3 +50,4 @@
 - 原生文件夹对话框在主进程中用 `electronApp.evaluate` 替换（`stubFolderPicker`），其余流程走真实 UI。
 - 不放进 `pnpm check`（需构建 + 启动 Electron，较慢）；CI 在 Windows 与 Ubuntu（`xvfb-run`）上每次运行，失败时上传 trace。
 - Linux CI 上加 `--no-sandbox`：GitHub 的 Ubuntu runner 无法配置 Chromium 的 SUID 沙箱。
+- 补充（2026-12-06）：E2E 默认以 `DEVHUB_E2E_HEADLESS=1` 隐藏所有窗口（主窗口与手机网页窗口），避免弹窗干扰开发机；主进程的显示路径据此跳过 `show()` / `focus()`。需要断言真实窗口几何或可见性的用例显式传 `launchDevhub({ headless: false })`，`DEVHUB_E2E_HEADLESS=0` 可全局临时关闭无头。仍驱动真实构建产物与内置 Chromium，不引入 Playwright 浏览器下载（#180）。

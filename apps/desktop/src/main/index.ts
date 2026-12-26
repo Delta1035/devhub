@@ -9,6 +9,7 @@ import { createMainWindow } from './window'
 import { registerWindowControls } from './window-controls'
 import { createTray } from './tray'
 import { acquireSingleInstanceLock } from './single-instance'
+import { createElectronCredentialVault } from './repository-token-vault'
 
 let mainWindow: BrowserWindow | null = null
 // Module-level reference keeps the tray icon from being garbage-collected.
@@ -30,6 +31,7 @@ function showMainWindow(): void {
     mainWindow = createMainWindow(() => !isQuitting && closeAction === 'tray')
     return
   }
+  if (process.env.DEVHUB_E2E_HEADLESS === '1') return
   if (mainWindow.isMinimized()) mainWindow.restore()
   mainWindow.show()
   mainWindow.focus()
@@ -74,11 +76,16 @@ if (singleInstance.status !== 'primary') {
       version: app.getVersion(),
       platform: process.platform,
       dataDir: app.getPath('userData'),
+      credentialVault: createElectronCredentialVault(),
       // Built next to the main bundle by `build:web` (out/web; inside app.asar when packaged).
       webRoot: join(__dirname, '../web')
     })
     registerIpcHandlers(core)
-    registerUpdater(() => core?.dispose() ?? Promise.resolve())
+    registerUpdater(async () => {
+      if (!core) return
+      disposed = true
+      await core.dispose('update')
+    })
     registerWindowControls()
     core.getSettings().then(
       (settings) => (closeAction = settings.closeAction),
@@ -102,7 +109,7 @@ if (singleInstance.status !== 'primary') {
     event.preventDefault()
     disposed = true
     const timeout = new Promise((resolve) => setTimeout(resolve, disposeTimeoutMs))
-    void Promise.race([core.dispose(), timeout])
+    void Promise.race([core.dispose('quit'), timeout])
       .catch((error: unknown) => console.error('[quit] failed to stop runs', error))
       // Not directly: with nothing to stop, dispose settles in the microtasks Node drains as
       // this handler returns. On SIGTERM Electron calls Quit() with no JS on the stack, so a

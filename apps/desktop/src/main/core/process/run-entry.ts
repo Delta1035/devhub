@@ -1,5 +1,6 @@
 import { DevhubError, type DevhubEvent, type Run, type ShellId } from '@devhub/shared'
 import type { PtyProcess, PtySpawner } from './pty'
+import { Osc7CwdTracker } from './process-cwd'
 import { RunOutput } from './run-output'
 
 /** What a run executes; becomes the kind-specific half of `Run`. */
@@ -20,11 +21,13 @@ export interface LaunchParams {
 /** A run together with its live process and output buffer. */
 export interface RunEntry {
   run: Run
+  cwd: string
   pty: PtyProcess
   output: RunOutput
   exited: Promise<void>
   stopPromise?: Promise<void>
   markExited: (exitCode: number | null) => void
+  getObservedCwd?: () => string | undefined
 }
 
 export interface LaunchDeps {
@@ -34,6 +37,7 @@ export interface LaunchDeps {
   outputFlushMs: number
   now: () => Date
   newId: () => string
+  platform?: NodeJS.Platform
 }
 
 export const snapshotRun = (entry: RunEntry): Run => ({ ...entry.run })
@@ -43,7 +47,7 @@ export const announceRun = (entry: RunEntry, emit: (event: DevhubEvent) => void)
 
 /** Spawns the process and wires its output and exit into a new entry. */
 export function launchEntry(params: LaunchParams, deps: LaunchDeps): RunEntry {
-  const { spawn, emit, outputLimit, outputFlushMs, now, newId } = deps
+  const { spawn, emit, outputLimit, outputFlushMs, now, newId, platform = process.platform } = deps
   let pty: PtyProcess
   try {
     pty = spawn({ file: params.file, args: params.args, cwd: params.cwd, env: params.env })
@@ -52,6 +56,7 @@ export function launchEntry(params: LaunchParams, deps: LaunchDeps): RunEntry {
     throw new DevhubError('SPAWN_FAILED', `无法启动 ${params.title}：${detail}`)
   }
 
+  const cwdTracker = params.identity.kind === 'shell' ? new Osc7CwdTracker(platform) : null
   let resolveExited = (): void => undefined
   const runId = newId()
   const entry: RunEntry = {
@@ -67,6 +72,7 @@ export function launchEntry(params: LaunchParams, deps: LaunchDeps): RunEntry {
       startedAt: now().toISOString(),
       ...params.identity
     },
+    cwd: params.cwd,
     pty,
     output: new RunOutput({
       limit: outputLimit,
@@ -83,10 +89,14 @@ export function launchEntry(params: LaunchParams, deps: LaunchDeps): RunEntry {
       entry.run.endedAt = now().toISOString()
       resolveExited()
       announceRun(entry, emit)
-    }
+    },
+    ...(cwdTracker ? { getObservedCwd: () => cwdTracker.getCwd() } : {})
   }
 
-  pty.onData((data) => entry.output.append(data))
+  pty.onData((data) => {
+    cwdTracker?.feed(data)
+    entry.output.append(data)
+  })
   pty.onExit((exitCode) => entry.markExited(exitCode))
   return entry
 }

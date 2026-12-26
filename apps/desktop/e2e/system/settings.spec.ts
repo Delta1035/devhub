@@ -88,6 +88,9 @@ test('settings apply at once and survive a restart', async ({ launchDevhub, crea
 
   await app.close()
   page = (await launchDevhub()).page
+  const recovery = page.getByRole('dialog', { name: /恢复/ })
+  await expect(recovery).toBeVisible()
+  await recovery.getByRole('button', { name: '暂不恢复' }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)
   await openSettings(page)
   await expect(page.getByLabel('默认 shell')).toHaveValue(chosen)

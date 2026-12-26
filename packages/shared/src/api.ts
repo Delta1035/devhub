@@ -16,6 +16,21 @@ import type { Group, GroupInput, GroupRunState } from './groups'
 import type { RunHealth } from './health'
 import type { RunHistoryOutput, RunRecord } from './history'
 import type { RemoteConfigPatch, RemoteState } from './remote'
+import type {
+  SessionRecoveryRestoreResult,
+  SessionRecoverySelection,
+  SessionRecoveryState
+} from './recovery'
+import type {
+  RepositoryBindInput,
+  RepositoryCloneInput,
+  RepositoryConnection,
+  RepositoryConnectionInput,
+  RepositoryDetail,
+  RepositoryQuery,
+  RepositoryView,
+  WorkItem
+} from './repositories'
 import type { Settings, SettingsPatch } from './settings'
 import type { Schedule, ScheduleInput } from './schedules'
 import type { WorkspacePatch, WorkspaceView } from './workspaces'
@@ -62,6 +77,14 @@ export interface DevhubApi {
   killOrphanedRuns(): Promise<void>
   /** Forgets the orphaned processes without stopping them. */
   dismissOrphanedRuns(): Promise<void>
+  /** Tasks from the previous session (after update, crash, or restart) eligible for restoration. */
+  getSessionRecovery(): Promise<SessionRecoveryState | null>
+  /** Re-runs selected groups, scripts, and shells from the previous session (stopping crash orphans first). */
+  restoreSessionRecovery(
+    selection?: SessionRecoverySelection
+  ): Promise<SessionRecoveryRestoreResult>
+  /** Dismisses the previous session recovery prompt without restoring. */
+  dismissSessionRecovery(): Promise<void>
   /** Active runs plus the latest exited run of each script. */
   listRuns(): Promise<Run[]>
   /** Finished runs of a script, newest first (at most `runHistoryLimit`). */
@@ -118,6 +141,16 @@ export interface DevhubApi {
   updateRemoteConfig(patch: RemoteConfigPatch): Promise<RemoteState>
   /** Replaces the token; connected devices are disconnected and must reconnect with the new one. */
   regenerateRemoteToken(): Promise<RemoteState>
+  listRepositoryConnections(): Promise<RepositoryConnection[]>
+  connectRepositoryAccount(input: RepositoryConnectionInput): Promise<RepositoryConnection>
+  disconnectRepositoryAccount(connectionId: string): Promise<void>
+  syncRepositoryAccount(connectionId: string): Promise<RepositoryConnection>
+  listRepositories(query?: RepositoryQuery): Promise<RepositoryView[]>
+  getRepositoryDetail(repositoryId: string): Promise<RepositoryDetail>
+  listRepositoryWorkItems(connectionId?: string): Promise<WorkItem[]>
+  cloneRepository(input: RepositoryCloneInput): Promise<RepositoryView>
+  bindRepository(input: RepositoryBindInput): Promise<RepositoryView>
+  unbindRepository(repositoryId: string): Promise<void>
 }
 
 export interface AppInfo {
@@ -150,6 +183,9 @@ export const devhubApiMethods = [
   'listOrphanedRuns',
   'killOrphanedRuns',
   'dismissOrphanedRuns',
+  'getSessionRecovery',
+  'restoreSessionRecovery',
+  'dismissSessionRecovery',
   'listRunHistory',
   'clearRunHistory',
   'getRunHistoryOutput',
@@ -178,7 +214,17 @@ export const devhubApiMethods = [
   'openInSystemTerminal',
   'getRemoteState',
   'updateRemoteConfig',
-  'regenerateRemoteToken'
+  'regenerateRemoteToken',
+  'listRepositoryConnections',
+  'connectRepositoryAccount',
+  'disconnectRepositoryAccount',
+  'syncRepositoryAccount',
+  'listRepositories',
+  'getRepositoryDetail',
+  'listRepositoryWorkItems',
+  'cloneRepository',
+  'bindRepository',
+  'unbindRepository'
 ] as const satisfies readonly DevhubApiMethod[]
 
 type MissingMethods = Exclude<DevhubApiMethod, (typeof devhubApiMethods)[number]>

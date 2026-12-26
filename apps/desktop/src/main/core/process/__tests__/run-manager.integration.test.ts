@@ -26,6 +26,17 @@ writeFileSync('pids.json', JSON.stringify({ parent: process.pid, child: child.pi
 setInterval(() => {}, 1000)
 `
 
+// The root ends on the polite interrupt, while the daemon it started ignores SIGTERM and
+// SIGHUP the way nginx does and keeps whatever it holds.
+const daemonScript = `
+const { spawn } = require('child_process')
+const { writeFileSync } = require('fs')
+const ignore = "process.on('SIGTERM', () => {}); process.on('SIGHUP', () => {});"
+const child = spawn(process.execPath, ['-e', ignore + 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
+writeFileSync('pids.json', JSON.stringify({ parent: process.pid, child: child.pid }))
+setInterval(() => {}, 1000)
+`
+
 const pidsSchema = z.object({ parent: z.number().int(), child: z.number().int() })
 
 const isAlive = (pid: number): boolean => {
@@ -153,6 +164,27 @@ describe.runIf(process.platform === 'win32' || process.platform === 'linux')(
         await expectAllDead([run.pid, pids.parent, pids.child])
       },
       40_000
+    )
+
+    it.runIf(process.platform === 'linux')(
+      'sweeps a daemon that outlives the root',
+      async () => {
+        await writeFile(join(dir, 'daemon.js'), daemonScript)
+        const { manager, forceKill } = createRealManager(
+          'polite',
+          10_000,
+          `"${process.execPath}" daemon.js`
+        )
+        const run = await manager.start('p1', 'custom:tree')
+        const pids = await readPids()
+        expect(isAlive(pids.child)).toBe(true)
+
+        await manager.stop(run.id)
+        // The root ended on the interrupt, so only the sweep can reach the daemon.
+        expect(forceKill).not.toHaveBeenCalled()
+        await expectAllDead([run.pid, pids.parent, pids.child])
+      },
+      30_000
     )
 
     it('closing a shell ends the commands started inside it', async () => {
