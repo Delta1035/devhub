@@ -118,6 +118,7 @@ ShellApi 的通道在 `shellChannel` 中手动定义（数量少，不走自动�
 
 更新安装入口通过注入的清理函数等待 `core.dispose()` 成功，再调用 `quitAndInstall()`；不能仅依赖 `before-quit`，因为 electron-updater 会先启动安装再请求退出。清理失败不安装。
 Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/package-type=deb` 判断更新支持；electron-updater 按安装格式选择 AppImageUpdater 或 DebUpdater。deb 下载校验使用 Release 的 `latest-linux.yml`，安装通过系统授权执行。
+自动更新错误携带出错阶段（`check` / `download` / `install`）；`main/updater.ts` 为 `autoUpdater` 挂载 `logger` 缓冲最近错误日志，将 `pkexec` 等命令的 stderr 摘要附入错误状态，并在 Linux deb 安装失败时提供手动 `dpkg -i` 提示与直接重试安装入口。
 
 ## 质量与诊断
 
