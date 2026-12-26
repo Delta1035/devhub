@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { UpdateStatus } from '@devhub/shared'
-import { describeUpdateError, nextUpdateStatus, updateSupport } from './update-status'
+import {
+  createUpdaterLogger,
+  describeUpdateError,
+  installFailureHint,
+  nextUpdateStatus,
+  updateSupport
+} from './update-status'
 
 const now = () => new Date('2026-10-02T12:00:00.000Z')
 
@@ -45,6 +51,50 @@ describe('updateSupport', () => {
   })
 })
 
+describe('createUpdaterLogger', () => {
+  it('captures error messages in order, forwards logs, and clears the buffer', () => {
+    const sink = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+    const logger = createUpdaterLogger(sink)
+    logger.info('checking')
+    logger.warn('retrying')
+    logger.debug('ignored')
+    logger.error('Error getting authority')
+    logger.error('Error checking for authorization')
+
+    expect(sink.info).toHaveBeenCalledWith('[updater]', 'checking')
+    expect(sink.warn).toHaveBeenCalledWith('[updater]', 'retrying')
+    expect(sink.error).toHaveBeenCalledTimes(2)
+    expect(logger.recentErrors()).toBe('Error getting authority\nError checking for authorization')
+
+    logger.clearErrors()
+    expect(logger.recentErrors()).toBe('')
+  })
+
+  it('bounds the number of retained errors', () => {
+    const sink = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+    const logger = createUpdaterLogger(sink)
+    for (let i = 1; i <= 12; i++) logger.error(`err-${i}`)
+    const lines = logger.recentErrors().split('\n')
+    expect(lines).toHaveLength(10)
+    expect(lines[0]).toBe('err-3')
+    expect(lines[9]).toBe('err-12')
+  })
+})
+
+describe('installFailureHint', () => {
+  it('suggests manual dpkg command only for Linux deb packages', () => {
+    expect(installFailureHint({ platform: 'linux', packageType: 'deb', version: '1.13.2' })).toBe(
+      '可尝试重新安装，或在终端手动执行：sudo dpkg -i ~/.cache/@devhubdesktop-updater/pending/devhub_1.13.2_amd64.deb'
+    )
+    expect(
+      installFailureHint({ platform: 'linux', packageType: undefined, version: '1.13.2' })
+    ).toBeUndefined()
+    expect(
+      installFailureHint({ platform: 'win32', packageType: undefined, version: '1.13.2' })
+    ).toBeUndefined()
+  })
+})
+
 describe('nextUpdateStatus', () => {
   const idle: UpdateStatus = { state: 'idle' }
 
@@ -76,14 +126,41 @@ describe('nextUpdateStatus', () => {
     })
   })
 
-  it('turns errors into a short message', () => {
+  it('turns errors into a short message with inferred phase', () => {
     expect(
       nextUpdateStatus(
         idle,
         { type: 'error', error: new Error('getaddrinfo ENOTFOUND api.github.com') },
         now
       )
-    ).toEqual({ state: 'error', message: '无法连接 GitHub，请检查网络' })
+    ).toEqual({ state: 'error', phase: 'check', message: '无法连接 GitHub，请检查网络' })
+
+    expect(
+      nextUpdateStatus(
+        { state: 'downloading', version: '0.2.0', percent: 30 },
+        { type: 'error', error: new Error('disk full') },
+        now
+      )
+    ).toEqual({ state: 'error', phase: 'download', message: 'disk full' })
+
+    expect(
+      nextUpdateStatus(
+        { state: 'downloaded', version: '1.13.2' },
+        {
+          type: 'error',
+          error: new Error('Command pkexec exited with code 127'),
+          stderr: 'Refusing to render service to dead parents.',
+          hint: 'manual hint'
+        },
+        now
+      )
+    ).toEqual({
+      state: 'error',
+      phase: 'install',
+      version: '1.13.2',
+      message: 'Command pkexec exited with code 127（Refusing to render service to dead parents.）',
+      hint: 'manual hint'
+    })
   })
 })
 
@@ -96,5 +173,23 @@ describe('describeUpdateError', () => {
 
   it('keeps only the first line of other errors', () => {
     expect(describeUpdateError(new Error('boom\n  at stack'))).toBe('boom')
+  })
+
+  it('appends non-duplicate stderr summary for exited command errors', () => {
+    expect(
+      describeUpdateError(new Error('Command pkexec exited with code 127'), {
+        phase: 'install',
+        stderr:
+          'Command pkexec exited with code 127\nError getting authority\nCould not initialize polkit'
+      })
+    ).toBe(
+      'Command pkexec exited with code 127（Error getting authority | Could not initialize polkit）'
+    )
+  })
+
+  it('uses phase-specific fallback text for empty errors', () => {
+    expect(describeUpdateError(new Error('   '), { phase: 'install' })).toBe('安装更新失败')
+    expect(describeUpdateError(new Error(''), { phase: 'download' })).toBe('下载更新失败')
+    expect(describeUpdateError(new Error(''), { phase: 'check' })).toBe('检查更新失败')
   })
 })

@@ -4,7 +4,23 @@ import { shellChannel } from '@devhub/shared'
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, () => Promise<unknown>>(),
   listeners: new Map<string, (info: unknown) => void>(),
-  quitAndInstall: vi.fn()
+  quitAndInstall: vi.fn(),
+  checkForUpdates: vi.fn(async () => undefined),
+  downloadUpdate: vi.fn(async () => undefined),
+  autoUpdater: {
+    logger: null as null | {
+      info: (m?: unknown) => void
+      warn: (m?: unknown) => void
+      error: (m?: unknown) => void
+      debug: (m?: unknown) => void
+    },
+    autoDownload: false,
+    autoInstallOnAppQuit: false,
+    on: (event: string, listener: (info: unknown) => void) => mocks.listeners.set(event, listener),
+    quitAndInstall: () => mocks.quitAndInstall(),
+    checkForUpdates: () => mocks.checkForUpdates(),
+    downloadUpdate: () => mocks.downloadUpdate()
+  }
 }))
 
 vi.mock('electron', () => ({
@@ -17,10 +33,7 @@ vi.mock('electron', () => ({
 }))
 
 vi.mock('electron-updater', () => ({
-  autoUpdater: {
-    on: (event: string, listener: (info: unknown) => void) => mocks.listeners.set(event, listener),
-    quitAndInstall: mocks.quitAndInstall
-  }
+  autoUpdater: mocks.autoUpdater
 }))
 
 import { registerUpdater } from './updater'
@@ -35,6 +48,9 @@ describe('update installation', () => {
     mocks.handlers.clear()
     mocks.listeners.clear()
     mocks.quitAndInstall.mockReset()
+    mocks.checkForUpdates.mockClear()
+    mocks.downloadUpdate.mockClear()
+    mocks.autoUpdater.logger = null
   })
 
   afterEach(() => {
@@ -74,7 +90,12 @@ describe('update installation', () => {
     expect(mocks.quitAndInstall).not.toHaveBeenCalled()
     expect(await mocks.handlers.get(shellChannel.getUpdateStatus)!()).toEqual({
       ok: true,
-      value: { state: 'error', message: 'Unable to stop managed processes' }
+      value: {
+        state: 'error',
+        phase: 'install',
+        version: '0.2.0',
+        message: 'Unable to stop managed processes'
+      }
     })
   })
 
@@ -86,10 +107,12 @@ describe('update installation', () => {
     expect(mocks.quitAndInstall).not.toHaveBeenCalled()
   })
 
-  it('shows an authorization or installation error and allows another attempt', async () => {
+  it('captures updater stderr on install failure and allows retrying install directly', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const stopRuns = vi.fn(async () => {})
     mocks.quitAndInstall.mockImplementationOnce(() => {
-      mocks.listeners.get('error')!(new Error('Authorization cancelled'))
+      mocks.autoUpdater.logger?.error('Error getting authority')
+      mocks.listeners.get('error')!(new Error('Command pkexec exited with code 127'))
     })
     registerUpdater(stopRuns)
     ready()
@@ -97,11 +120,35 @@ describe('update installation', () => {
     await install()
     expect(await mocks.handlers.get(shellChannel.getUpdateStatus)!()).toEqual({
       ok: true,
-      value: { state: 'error', message: 'Authorization cancelled' }
+      value: {
+        state: 'error',
+        phase: 'install',
+        version: '0.2.0',
+        message: 'Command pkexec exited with code 127（Error getting authority）'
+      }
     })
 
-    ready()
+    // Retrying install works directly from the install error state without re-downloading.
     await install()
     expect(mocks.quitAndInstall).toHaveBeenCalledTimes(2)
+    errorSpy.mockRestore()
+  })
+
+  it('tags download failures with the download phase', async () => {
+    const stopRuns = vi.fn(async () => {})
+    mocks.downloadUpdate.mockImplementationOnce(async () => {
+      mocks.listeners.get('error')!(new Error('ENOSPC: no space left'))
+    })
+    registerUpdater(stopRuns)
+
+    await mocks.handlers.get(shellChannel.downloadUpdate)!()
+    expect(await mocks.handlers.get(shellChannel.getUpdateStatus)!()).toEqual({
+      ok: true,
+      value: {
+        state: 'error',
+        phase: 'download',
+        message: 'ENOSPC: no space left'
+      }
+    })
   })
 })

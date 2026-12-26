@@ -287,6 +287,8 @@ export interface WindowState {
   fullScreen: boolean
 }
 
+export type UpdateErrorPhase = 'check' | 'download' | 'install'
+
 /**
  * Self-update of the installed app. `unsupported`: dev builds and unknown package formats,
  * where nothing is checked.
@@ -299,7 +301,15 @@ export type UpdateStatus =
   | { state: 'available'; version: string }
   | { state: 'downloading'; version: string; percent: number }
   | { state: 'downloaded'; version: string }
-  | { state: 'error'; message: string }
+  | {
+      state: 'error'
+      message: string
+      phase?: UpdateErrorPhase
+      /** Optional recovery suggestion (for example, a manual `dpkg -i` command). */
+      hint?: string
+      /** Downloaded version that can be retried when `phase === 'install'`. */
+      version?: string
+    }
 
 export const shellChannel = {
   pickDirectory: 'shell:pickDirectory',
