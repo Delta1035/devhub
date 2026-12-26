@@ -5,9 +5,9 @@
 - 看板：[DevHub Roadmap](https://github.com/users/Delta1035/projects/2)
 - 待办：[开放的 issue](https://github.com/Delta1035/devhub/issues)
 
-## 当前阶段：v1.12.1 已发布（桌面 MVP、M4 与定时任务已完成）
+## 当前阶段：v1.13.2 已发布（桌面 MVP、M4 与定时任务已完成）
 
-桌面 MVP（项目/脚本管理、进程与终端、批量任务、工作区、设置、健康检查、运行历史）、M4 远程管理（远程 API、PWA、Android 客户端）与定时任务均已发布，最新版本 v1.12.1；CLI、Jira 与 Wayland 暂缓。
+桌面 MVP（项目/脚本管理、进程与终端、批量任务、工作区、设置、健康检查、运行历史）、M4 远程管理（远程 API、PWA、Android 客户端）与定时任务均已发布，最新版本 v1.13.2；CLI、Jira 与 Wayland 暂缓。
 
 | Milestone                                                        | 内容                                               | Issue       |
 | ---------------------------------------------------------------- | -------------------------------------------------- | ----------- |
@@ -32,7 +32,7 @@ M4-2 PWA：
 
 - #17 已完成：网页版复用桌面 renderer（用户选择），由远程服务托管，扫码即连接；远程不允许的操作已隐藏。
 - #25 已完成：监听地址按 Tailscale → 局域网 → 其他 → 代理虚拟网卡（`198.18.0.0/15`，设置页标注）排序，二维码随之使用局域网地址。
-- #18 代码已完成，待真机验收：窄屏侧栏改为抽屉、触屏「⋯」菜单、manifest 可安装（不加 service worker）、HTTPS 交给 `tailscale serve`（设置页与官网「手机访问」说明，二维码暂不生成 HTTPS 链接）、终端与设置页按需加载（首屏 gzip 330 → 185 KB）；补齐项目/批量/设置/历史页的窄屏布局、终端触屏滚动与移动端浮动状态栏。
+- #18 已关闭（未真机验收）：窄屏侧栏改为抽屉、触屏「⋯」菜单、manifest 可安装（不加 service worker）、HTTPS 交给 `tailscale serve`（设置页与官网「手机访问」说明，二维码暂不生成 HTTPS 链接）、终端与设置页按需加载（首屏 gzip 330 → 185 KB）；补齐项目/批量/设置/历史页的窄屏布局、终端触屏滚动与移动端浮动状态栏。
 - 未验证：真实手机经 Tailscale 安装与连接、经 `tailscale serve` 时 SSE 不被缓冲（本机未装 Tailscale）；远程相关代码尚未在 Linux 真机上运行（CI 的 Ubuntu 会跑单元测试与 E2E）。
 
 M4-3 Android：
@@ -66,7 +66,7 @@ M6 多平台仓库管理器：
 
 桌面修复：
 
-- #89 实现完成，待合并：批量步骤区分一次性与持续运行任务；并行/串行都等待真实完成或就绪，持续任务就绪后异常退出会更新批量状态；应用内通知、系统通知和操作记录后续分别规划。
+- #89 已发布（v1.13.0，PR #158）：批量步骤区分一次性与持续运行任务；并行/串行都等待真实完成或就绪，持续任务就绪后异常退出会更新批量状态；应用内通知、系统通知和操作记录后续分别规划。
 - #22 已完成：启动的子进程不再直接继承 DevHub 的环境：Windows 从注册表修复并补全 PATH（更新后经 Explorer 重启时 `%NVM_HOME%` 未展开、找不到 pnpm），Linux 捕获交互登录 shell 的环境（从桌面启动时缺少 `.bashrc` 中的 nvm）（ADR 0024）。
 - #39 已完成：Linux 上收到 SIGTERM 不退出（#8 中发现）。没有运行中的脚本时，`before-quit` 里的 `app.quit()` 会在 Electron 处理信号的 `Quit()` 内部重入，退出状态被外层覆盖，窗口关闭后进程挂住；改为推迟到下一轮事件循环。E2E 覆盖 SIGTERM 退出与停止进程树（Windows 跳过）。
 - #42 已完成：远程服务启动时端口被占用（更新后旧进程尚未退出）会重试约 15 秒，期间状态显示「正在重试」；修改设置时的冲突仍立即报告。
@@ -119,6 +119,8 @@ M6 多平台仓库管理器：
 - #180 已完成：E2E 默认以 `DEVHUB_E2E_HEADLESS=1` 隐藏窗口，不再弹窗干扰本机；依赖真实窗口可见性的用例显式有界面启动，手机网页窗口截图仍正常；`pnpm check` 与 `pnpm e2e`（70 通过、3 跳过）通过。
 - #185 已完成：交互式终端支持按平台追踪当前工作目录（Linux 读取 `/proc/<pid>/cwd`，Windows 通过 PEB 查询并辅以 OSC 7 输出解析），重启/恢复时保留 `cd` 后的工作目录，目录不存在时安全回退到项目根目录；`pnpm check` 与 `pnpm e2e` 通过。
 - #187 已完成：停止脚本或终端后不再残留占端口的守护进程（nginx 把 SIGHUP 当作重载，会比根进程活得久）。停止结束时对整个会话补一次 SIGTERM → SIGKILL 清扫，自然退出的运行不清扫；`pnpm check` 与 `pnpm e2e` 通过。
+- #188 已完成（PR #195）：自动更新错误区分检查/下载/安装阶段（`UpdateStatus.phase`），UI 按阶段显示「检查失败 / 下载失败 / 安装失败」并支持安装失败后直接重试与 Linux deb 手动 `sudo dpkg -i` 命令提示；接入 `autoUpdater.logger` 保留真实 `pkexec` stderr 并附加到错误摘要。
+- #60 第一/二步已完成（待 Linux 长时间运行观测）：主进程接入 `crashReporter.start({ uploadToServer: false })`、零依赖轮转文件日志（`userData/logs/main.log`，5MB × 5，`console.*` 同步落盘）、`uncaughtException`/`unhandledRejection`、`render-process-gone`（防循环自动 reload）/`child-process-gone`、启动前异常退出与最新 minidump 检测，以及每 5 分钟内存与核心资源（运行数/pty/监听器/SSE）采样。
 
 桌面 MVP 发布：
 
@@ -136,7 +138,7 @@ M6 多平台仓库管理器：
 
 GPUI 实验原型：
 
-- #77 已整理，待提交确认：独立保存 Rust / GPUI 实验原型（ADR 0033），移除开发机绝对路径；`pnpm check`、Electron E2E（40 通过、1 跳过）、Rust 格式/编译/9 个单测通过；GPUI UI、Windows 与数据兼容性未验收，运行需隔离配置；正式客户端仍为 Electron。
+- #77 已合并（PR #130）：独立保存 Rust / GPUI 实验原型（ADR 0033），移除开发机绝对路径；`pnpm check`、Electron E2E（40 通过、1 跳过）、Rust 格式/编译/9 个单测通过；GPUI UI、Windows 与数据兼容性未验收，运行需隔离配置；正式客户端仍为 Electron。
 
 ## 已知问题 / 待定
 
@@ -158,4 +160,4 @@ GPUI 实验原型：
 - 发布待办（GitHub 仓库设置，非代码）：开启 Immutable releases；为 `v*` tag 加 ruleset 限制创建者
 - 发布：安装包不做签名（已决定，Windows SmartScreen 会提示）；v0.1.2 及更早版本没有 latest.yml，需手动升级一次
 - 自制标题栏：Win11 悬停最大化按钮的贴靠布局菜单不再出现
-- 端口推断是启发式的：脚本里没写端口、也不是已知工具时不检查
+- 端口推断是启发式的：脚本里没写端口、也不是已知工具时默认应用 `alive` 存活检测（稳定存活 2000ms 即就绪），可在 `.devhub.yaml` 中写 `port` 或显式配置 `health` 探针覆盖

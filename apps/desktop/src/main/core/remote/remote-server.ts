@@ -37,6 +37,8 @@ export interface RemoteServerOptions extends EventStreamOptions {
 export interface RemoteServer {
   /** The port actually listened on. */
   port: number
+  /** Active SSE client count for diagnostics. */
+  sseCount(): number
   /** Stops listening and drops open connections. */
   close(): Promise<void>
 }
@@ -160,6 +162,7 @@ export function startRemoteServer({
       const address = server.address()
       resolve({
         port: typeof address === 'object' && address ? address.port : port,
+        sseCount: () => streams.size,
         close: () =>
           new Promise((resolveClose) => {
             for (const stream of [...streams]) stream.end()

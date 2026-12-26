@@ -1,9 +1,11 @@
 import { join } from 'path'
-import { app, BrowserWindow, dialog, Tray } from 'electron'
+import { app, BrowserWindow, crashReporter, dialog, Tray } from 'electron'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { createDevhubCore, type DevhubCore } from './core/devhub-core'
+import { detectPreviousAbnormalExit, registerProcessDiagnostics } from './diagnostics'
 import { registerIpcHandlers } from './ipc'
+import { createRotatingFileLogger, installConsoleBridge } from './main-logger'
 import { registerUpdater } from './updater'
 import { createMainWindow } from './window'
 import { registerWindowControls } from './window-controls'
@@ -64,6 +66,24 @@ if (singleInstance.status !== 'primary') {
   if (singleInstance.recoveredStaleLock) {
     console.warn('[startup] recovered a stale Linux single-instance lock')
   }
+  const userData = app.getPath('userData')
+  const logger = createRotatingFileLogger({ logDir: join(userData, 'logs') })
+  installConsoleBridge(logger)
+  try {
+    crashReporter.start({ uploadToServer: false })
+  } catch (error) {
+    logger.warn('[diagnostics] crashReporter.start failed', error)
+  }
+  logger.info(
+    `[startup] DevHub v${app.getVersion()} platform=${process.platform} pid=${process.pid} log=${logger.filePath}`
+  )
+  const disposeDiagnostics = registerProcessDiagnostics({
+    app,
+    logger,
+    isQuitting: () => isQuitting,
+    getRuntimeStats: () =>
+      core?.diagnostics() ?? { activeRuns: 0, ptyCount: 0, eventListeners: 0, sseClients: 0 }
+  })
   app.on('second-instance', showMainWindow)
 
   app.whenReady().then(() => {
@@ -72,10 +92,21 @@ if (singleInstance.status !== 'primary') {
     if (is.dev) app.dock?.setIcon(icon)
     app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
 
+    // Detect before createDevhubCore normalizes `running` records to `interrupted`.
+    const previousExit = detectPreviousAbnormalExit({
+      userData,
+      crashDumpsDir: app.getPath('crashDumps')
+    })
+    if (previousExit.abnormal) {
+      logger.warn(
+        `[diagnostics] previous session ended abnormally: ${previousExit.reasons.join('; ')}${previousExit.latestMinidump ? ` minidump=${previousExit.latestMinidump}` : ''}`
+      )
+    }
+
     core = createDevhubCore({
       version: app.getVersion(),
       platform: process.platform,
-      dataDir: app.getPath('userData'),
+      dataDir: userData,
       credentialVault: createElectronCredentialVault(),
       // Built next to the main bundle by `build:web` (out/web; inside app.asar when packaged).
       webRoot: join(__dirname, '../web')
@@ -101,6 +132,7 @@ if (singleInstance.status !== 'primary') {
 
   app.on('before-quit', (event) => {
     isQuitting = true
+    disposeDiagnostics()
     if (!core || disposed) {
       tray?.destroy()
       return

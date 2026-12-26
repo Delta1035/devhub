@@ -60,6 +60,7 @@ import {
   settingsFileSchema
 } from './settings/settings-service'
 import { withCustomShells } from './shells/custom-shells'
+import { createGroupApi } from './api/group-api'
 import { createLocalApi } from './api/local-api'
 import { createRepositoryApi } from './api/repository-api'
 import { createRepositoryService } from './repositories/repository-service'
@@ -86,7 +87,16 @@ export interface CoreEnvironment {
   credentialVault?: CredentialVault
 }
 
+export interface CoreRuntimeStats {
+  activeRuns: number
+  ptyCount: number
+  eventListeners: number
+  sseClients: number
+}
+
 export interface DevhubCore extends DevhubApi, DevhubEvents {
+  /** Live counts for long-run memory and leak diagnostics. */
+  diagnostics(): CoreRuntimeStats
   /** Stops all runs. Call before the host process exits so no orphans are left behind. */
   dispose(reason?: 'quit' | 'update'): Promise<void>
 }
@@ -336,6 +346,7 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
   const api: DevhubApi = {
     ...createRepositoryApi(repositories),
     ...localApi,
+    ...createGroupApi({ groupService, groupRunner, emit: (event) => events.emit(event) }),
     async getAppInfo() {
       return { version: env.version, platform: env.platform }
     },
@@ -364,26 +375,6 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
     removeRun: async (runId) => runs.remove(runId),
     getSettings: () => settings.get(),
     updateSettings: (patch) => settings.update(patch),
-    listGroups: () => groupService.list(),
-    saveGroup: async (input) => {
-      const group = await groupService.save(input)
-      events.emit({ type: 'groups-updated' })
-      return group
-    },
-    setGroupPinned: async (groupId, pinned) => {
-      const group = await groupService.setPinned(groupId, pinned)
-      events.emit({ type: 'groups-updated' })
-      return group
-    },
-    deleteGroup: async (groupId) => {
-      await groupRunner.stop(groupId).catch(() => undefined)
-      await groupService.remove(groupId)
-      if (typeof groupId === 'string') await groupRunner.forget(groupId)
-      events.emit({ type: 'groups-updated' })
-    },
-    startGroup: (groupId) => groupRunner.start(groupId),
-    stopGroup: (groupId) => groupRunner.stop(groupId),
-    listGroupStates: () => groupRunner.states(),
     runScheduleNow: (scheduleId) => schedules.runNow(scheduleId),
     getRemoteState: () => remote.state(),
     updateRemoteConfig: (patch) => remote.update(patch),
@@ -416,6 +407,15 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
   return {
     ...api,
     subscribe: (listener) => events.subscribe(listener),
+    diagnostics: () => {
+      const running = runs.list().filter((run) => run.status === 'running').length
+      return {
+        activeRuns: running,
+        ptyCount: running,
+        eventListeners: events.listenerCount(),
+        sseClients: remote.sseCount()
+      }
+    },
     dispose: (reason = 'quit') => {
       if (disposePromise) return disposePromise
       disposePromise = (async () => {
