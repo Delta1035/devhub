@@ -123,6 +123,7 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 
 - `pnpm check` 包含格式、架构 lint、类型检查和测试；E2E 驱动真实 Electron 构建产物。
 - 主进程在 Electron ready 前不因重复启动提前创建窗口，由正常启动流程在 ready 后显示。Linux 单实例锁失败时，仅清理由本机已退出 PID 持有且链接未被替换的 `SingletonLock` / `SingletonSocket` / `SingletonCookie`，再重试一次；无法恢复时显示启动错误，活实例的重复启动仍只激活原窗口。
+- 主进程诊断（#60）：`main/main-logger.ts` 提供零依赖轮转文件日志（`userData/logs/main.log`，5MB × 5）并桥接 `console.*`；`main/diagnostics.ts` 在 ready 前启用 `crashReporter`（仅本地 minidump，不上传）、监听 `uncaughtException` / `unhandledRejection` / `render-process-gone`（限频自动 reload） / `child-process-gone`，在 `createDevhubCore` 规范化状态前检测上次异常退出并附最新 minidump 路径，并每 5 分钟记录 `app.getAppMetrics()`、`process.memoryUsage()` 与 `core.diagnostics()`（活跃运行数、pty、事件监听数与 SSE 连接数）。
 - E2E 从启动起捕获 Electron stdout / stderr；失败或关闭超过 10 秒时保存退出状态与系统进程快照至 `test-results`，随 CI 失败产物上传。诊断不扩大测试超时，也不吞掉活应用的关闭错误。
 - E2E 默认以 `DEVHUB_E2E_HEADLESS=1` 启动：主进程不显示主窗口与手机网页窗口，避免弹窗抢占本机焦点；验证真实窗口可见性的用例用 `launchDevhub({ headless: false })` 显式有界面，`DEVHUB_E2E_HEADLESS=0 pnpm e2e` 可全局临时看界面（#180）。隐藏窗口仍可被 Playwright 驱动并正常截图。
 - CI 的独立依赖审计任务展示全部依赖告警并保存原始 JSON；目前为报告模式，网络或格式错误仍失败（ADR 0012）。
