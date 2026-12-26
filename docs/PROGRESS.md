@@ -119,7 +119,8 @@ M6 多平台仓库管理器：
 - #180 已完成：E2E 默认以 `DEVHUB_E2E_HEADLESS=1` 隐藏窗口，不再弹窗干扰本机；依赖真实窗口可见性的用例显式有界面启动，手机网页窗口截图仍正常；`pnpm check` 与 `pnpm e2e`（70 通过、3 跳过）通过。
 - #185 已完成：交互式终端支持按平台追踪当前工作目录（Linux 读取 `/proc/<pid>/cwd`，Windows 通过 PEB 查询并辅以 OSC 7 输出解析），重启/恢复时保留 `cd` 后的工作目录，目录不存在时安全回退到项目根目录；`pnpm check` 与 `pnpm e2e` 通过。
 - #187 已完成：停止脚本或终端后不再残留占端口的守护进程（nginx 把 SIGHUP 当作重载，会比根进程活得久）。停止结束时对整个会话补一次 SIGTERM → SIGKILL 清扫，自然退出的运行不清扫；`pnpm check` 与 `pnpm e2e` 通过。
-- #188 代码已完成：自动更新错误区分检查/下载/安装阶段（`UpdateStatus.phase`），UI 按阶段显示「检查失败 / 下载失败 / 安装失败」并支持安装失败后直接重试与 Linux deb 手动 `sudo dpkg -i` 命令提示；接入 `autoUpdater.logger` 保留真实 `pkexec` stderr 并附加到错误摘要。
+- #188 已完成（PR #195）：自动更新错误区分检查/下载/安装阶段（`UpdateStatus.phase`），UI 按阶段显示「检查失败 / 下载失败 / 安装失败」并支持安装失败后直接重试与 Linux deb 手动 `sudo dpkg -i` 命令提示；接入 `autoUpdater.logger` 保留真实 `pkexec` stderr 并附加到错误摘要。
+- #60 第一/二步已完成（待 Linux 长时间运行观测）：主进程接入 `crashReporter.start({ uploadToServer: false })`、零依赖轮转文件日志（`userData/logs/main.log`，5MB × 5，`console.*` 同步落盘）、`uncaughtException`/`unhandledRejection`、`render-process-gone`（防循环自动 reload）/`child-process-gone`、启动前异常退出与最新 minidump 检测，以及每 5 分钟内存与核心资源（运行数/pty/监听器/SSE）采样。
 
 桌面 MVP 发布：
 

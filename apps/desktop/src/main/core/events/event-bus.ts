@@ -2,6 +2,7 @@ import type { DevhubEvent, DevhubEvents } from '@devhub/shared'
 
 export interface EventBus extends DevhubEvents {
   emit(event: DevhubEvent): void
+  listenerCount(): number
 }
 
 /** Fans core events out to every transport (IPC today, SSE later). */
@@ -25,6 +26,9 @@ export function createEventBus(onListenerError: (error: unknown) => void): Event
       return () => {
         listeners.delete(entry)
       }
+    },
+    listenerCount() {
+      return listeners.size
     }
   }
 }

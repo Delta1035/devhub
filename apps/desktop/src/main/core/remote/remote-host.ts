@@ -14,6 +14,8 @@ export interface RemoteHost {
   /** Starts the server when remote access is enabled; failures become the status, never throw. */
   start(): Promise<void>
   state(): Promise<RemoteState>
+  /** Active SSE client count for diagnostics. */
+  sseCount(): number
   /** Validates and saves a change, then restarts the server. */
   update(patch: unknown): Promise<RemoteState>
   /** New token; restarting drops every connection made with the old one. */
@@ -128,6 +130,8 @@ export function createRemoteHost({
       }),
 
     state: () => serial(async () => view(await config.get())),
+
+    sseCount: () => server?.sseCount() ?? 0,
 
     update: (rawPatch) =>
       serial(async () => {
