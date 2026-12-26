@@ -26,7 +26,7 @@ Custom scripts are listed first. Changes apply on refresh or when the window reg
 | `description`        | no       | Shown next to the script name.                                                                                     |
 | `port`               | no       | Port the script listens on. Used to warn about port conflicts and for health checks.                               |
 | `ports`              | no       | Several ports, e.g. `[8081, 8082]`. Use either `port` or `ports`.                                                  |
-| `health`             | no       | An HTTP path, starting with `/`, that must answer 2xx for the script to count as ready. See below.                 |
+| `health`             | no       | An HTTP path string or a probe object (`ports` / `http` / `output` / `alive`). See below.                          |
 | `portConflictPolicy` | no       | What to do on a port conflict: `error` (report it, the default) or `terminate` (stop the holder first). See below. |
 
 Script names are up to 60 characters. Unknown keys are reported as errors rather than ignored, so a typo such as `comand` does not silently do nothing.
@@ -45,7 +45,7 @@ A script with a command for only one platform is hidden on the other.
 
 ## Ports
 
-When neither `port` nor `ports` is given, DevHub infers ports from the command (for example `--port 3000` or well-known tools). Write `port` when the inference is wrong or finds nothing; without a port, the script shows **running** but no health.
+When neither `port` nor `ports` is given, DevHub infers ports from the command (for example `--port 3000` or well-known tools). Write `port` when the inference is wrong or finds nothing; a script without a port gets an `alive` probe by default (ready after staying alive for 2000 ms), and you can also configure an explicit `health` probe.
 
 ## Port conflicts
 
@@ -63,13 +63,15 @@ A script's `error` / `terminate` overrides the global setting, for both single a
 
 ## Health checks
 
-By default a script is ready when all its ports accept connections. Opening a port does not always mean the application is ready, so for HTTP services you can name a health path:
+`health` accepts a path string or a multi-modal probe object:
 
-```yaml
-health: /actuator/health
-```
+- A path string (for example `/actuator/health`): an HTTP check on the script's first port, ready on a 2xx response. Redirects are not followed, so a redirect to a login page does not count.
+- `{ type: http, path: string, port?: number }`: requests `path` on `port` (or the script's first port when omitted), ready on a 2xx response.
+- `{ type: output, pattern: string, regex?: boolean }`: ready once the process output matches `pattern` (regular expression when `regex: true`).
+- `{ type: ports, ports: number[] }`: ready once every listed port accepts connections. This sends **no HTTP request**, so non-HTTP services such as databases or gRPC are not misjudged.
+- `{ type: alive, delayMs?: number }`: ready once the process has stayed alive for `delayMs` (default `2000` ms, range 500–30000 ms).
 
-DevHub then requests `http://localhost:<first port><path>` and counts the script as ready on a 2xx response. Redirects are not followed, so a redirect to a login page does not count. A `health` path needs a port, either written or inferred.
+With known or inferred ports and no explicit `health`, a `ports` check is used by default; with neither ports nor `health`, an `alive` check (2000 ms) is used. An `http` probe with no `port` and no known port is a configuration error; `output` and `alive` probes need no port.
 
 ## Errors
 
