@@ -28,6 +28,7 @@ export type DevhubEvent =
   /** Pending session recovery prompt changed (restored or dismissed). */
   | { type: 'session-recovery-updated' }
   | { type: 'repositories-updated' }
+  | { type: 'prompts-updated' }
 
 export interface DevhubEvents {
   /** Returns a function that cancels the subscription. */

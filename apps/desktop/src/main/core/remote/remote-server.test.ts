@@ -147,6 +147,23 @@ describe('remote server', () => {
 
     base = await start({ api, allowTerminal: true })
     expect((await call(base, 'updateSettings', { args: [{}] })).status).toBe(403)
+    for (const method of [
+      'listPrompts',
+      'savePrompt',
+      'deletePrompt',
+      'recordPromptUse',
+      'getPromptSyncState',
+      'configurePromptSync',
+      'syncPromptVault',
+      'archivePromptSyncConflict',
+      'listPromptSyncConflicts',
+      'resolvePromptSyncConflicts',
+      'inspectPromptImport',
+      'importPromptVault',
+      'exportPromptVault'
+    ]) {
+      expect((await call(base, method, { args: [] })).status).toBe(403)
+    }
     expect((await call(base, 'startShell', { args: ['p'] })).status).toBe(200)
     expect(updateSettings).not.toHaveBeenCalled()
     expect(startShell).toHaveBeenCalledTimes(1)

@@ -74,7 +74,20 @@ export const remoteAccess = {
   listRepositoryWorkItems: 'read',
   cloneRepository: 'local',
   bindRepository: 'local',
-  unbindRepository: 'local'
+  unbindRepository: 'local',
+  listPrompts: 'local',
+  savePrompt: 'local',
+  deletePrompt: 'local',
+  recordPromptUse: 'local',
+  getPromptSyncState: 'local',
+  configurePromptSync: 'local',
+  syncPromptVault: 'local',
+  archivePromptSyncConflict: 'local',
+  listPromptSyncConflicts: 'local',
+  resolvePromptSyncConflicts: 'local',
+  inspectPromptImport: 'local',
+  importPromptVault: 'local',
+  exportPromptVault: 'local'
 } as const satisfies Record<DevhubApiMethod, RemoteAccess>
 
 export interface RemotePolicy {

@@ -21,6 +21,7 @@ import { StatusBar } from '@renderer/features/status-bar/status-bar'
 import { TitleBar } from '@renderer/features/title-bar/title-bar'
 import { useWorkspaceEventsSync, useWorkspaces } from '@renderer/features/workspaces/use-workspaces'
 import { narrowQuery, useMediaQuery } from '@renderer/lib/use-media-query'
+import { access } from '@renderer/api'
 
 // Opened now and then; also carries the QR code encoder.
 const SettingsPage = lazy(() =>
@@ -34,6 +35,11 @@ const RepositoryWorkspace = lazy(() =>
       default: RepositoryWorkspace
     })
   )
+)
+const PromptWorkspace = lazy(() =>
+  import('@renderer/features/prompts/prompt-workspace').then(({ PromptWorkspace }) => ({
+    default: PromptWorkspace
+  }))
 )
 
 function App(): React.JSX.Element {
@@ -51,7 +57,8 @@ function App(): React.JSX.Element {
     return stored === 'groups' ||
       stored === 'running' ||
       stored === 'schedules' ||
-      stored === 'repositories'
+      stored === 'repositories' ||
+      (stored === 'prompts' && access.manage)
       ? stored
       : 'projects'
   })
@@ -190,6 +197,10 @@ function App(): React.JSX.Element {
             ) : activeView === 'repositories' ? (
               <Suspense>
                 <RepositoryWorkspace narrow={narrow} onOpenProject={selectProject} />
+              </Suspense>
+            ) : activeView === 'prompts' && access.manage ? (
+              <Suspense>
+                <PromptWorkspace narrow={narrow} onOpenProject={selectProject} />
               </Suspense>
             ) : (
               <RunningWorkspace

@@ -27,6 +27,25 @@ describe('remoteConfigPatchSchema', () => {
 })
 
 describe('remoteAccess', () => {
+  it('keeps every prompt operation local even when terminal access is allowed', () => {
+    for (const method of [
+      'listPrompts',
+      'savePrompt',
+      'deletePrompt',
+      'recordPromptUse',
+      'getPromptSyncState',
+      'configurePromptSync',
+      'syncPromptVault',
+      'archivePromptSyncConflict',
+      'listPromptSyncConflicts',
+      'resolvePromptSyncConflicts',
+      'inspectPromptImport',
+      'importPromptVault',
+      'exportPromptVault'
+    ] as const) {
+      expect(isRemoteAllowed(method, { allowTerminal: true })).toBe(false)
+    }
+  })
   it('classifies exactly the API methods', () => {
     expect(Object.keys(remoteAccess).sort()).toEqual([...devhubApiMethods].sort())
   })
