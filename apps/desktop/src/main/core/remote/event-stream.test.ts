@@ -111,6 +111,17 @@ describe('remote event stream', () => {
     expect(text).toContain(': ping\n\n')
   })
 
+  it('does not send local-only prompt events to remote subscribers', async () => {
+    const bus = createBus()
+    const response = await open(await start(bus))
+    await readUntil(response, (text) => text.includes('ready'))
+    bus.emit({ type: 'prompts-updated' })
+    bus.emit(removed('visible'))
+    const text = await readUntil(response, (value) => value.includes('visible'))
+    expect(text).not.toContain('prompts-updated')
+    expect(text).toContain('run-removed')
+  })
+
   it('unsubscribes when the client goes away', async () => {
     const bus = createBus()
     const controller = new AbortController()

@@ -46,6 +46,7 @@ Runs on Windows and Linux (Ubuntu / X11). The UI is currently in Chinese.
 - **Batch tasks**: combine scripts across projects and start them in parallel or in sequence; each step is one-shot or persistent, waiting for a successful exit or for output, port, HTTP or a fixed delay to signal readiness, and a failure stops the remaining steps with a reason
 - **Scheduled tasks (since v1.11.0)**: run a script or a batch task once, daily, weekly, at a fixed interval or by a 5-field Cron expression; skip or stop-and-restart when the target is already running. Schedules run only while DevHub is open.
 - **Run history**: the last 20 runs of each script, with their logs, survive a DevHub restart
+- **Prompt vault**: manage Markdown prompts locally, fill variables, and manually sync through a private Git repository; see the [prompt vault guide (Chinese)](docs/PROMPT-VAULT.md)
 - **Project terminals**: open bash / PowerShell / cmd or a custom shell in the project directory
 - **Phone access**: with remote access enabled, use the browser / PWA or the Android app to check status and start / stop scripts (remote terminal is off by default; see [Phone access](apps/website/en/guide/remote.md))
 - **Also**: open projects in VS Code / IntelliJ IDEA, global search and notifications, tray icon, light and dark themes, auto-update

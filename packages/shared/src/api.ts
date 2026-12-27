@@ -14,6 +14,16 @@ import type {
 import type { RunOutputSnapshot } from './events'
 import type { Group, GroupInput, GroupRunState } from './groups'
 import type { RunHealth } from './health'
+import type {
+  PromptDocument,
+  PromptQuery,
+  PromptView,
+  PromptSyncConfigurationInput,
+  PromptSyncState,
+  PromptConflictSet,
+  PromptConflictResolutionInput,
+  PromptTransferInspection
+} from './prompts'
 import type { RunHistoryOutput, RunRecord } from './history'
 import type { RemoteConfigPatch, RemoteState } from './remote'
 import type {
@@ -151,6 +161,22 @@ export interface DevhubApi {
   cloneRepository(input: RepositoryCloneInput): Promise<RepositoryView>
   bindRepository(input: RepositoryBindInput): Promise<RepositoryView>
   unbindRepository(repositoryId: string): Promise<void>
+  listPrompts(query?: PromptQuery): Promise<PromptView[]>
+  savePrompt(input: PromptDocument, expected?: PromptDocument | null): Promise<PromptDocument>
+  deletePrompt(id: string, expected?: PromptDocument): Promise<void>
+  recordPromptUse(id: string): Promise<void>
+  getPromptSyncState(): Promise<PromptSyncState>
+  configurePromptSync(input: PromptSyncConfigurationInput): Promise<PromptSyncState>
+  syncPromptVault(options?: {
+    allowCreateBranch?: boolean
+    allowLikelySecrets?: boolean
+  }): Promise<PromptSyncState>
+  archivePromptSyncConflict(): Promise<string>
+  listPromptSyncConflicts(): Promise<PromptConflictSet>
+  resolvePromptSyncConflicts(input: PromptConflictResolutionInput): Promise<PromptSyncState>
+  inspectPromptImport(directory: string): Promise<PromptTransferInspection>
+  importPromptVault(directory: string, allowLikelySecrets?: boolean): Promise<number>
+  exportPromptVault(parent: string): Promise<string>
 }
 
 export interface AppInfo {
@@ -224,7 +250,20 @@ export const devhubApiMethods = [
   'listRepositoryWorkItems',
   'cloneRepository',
   'bindRepository',
-  'unbindRepository'
+  'unbindRepository',
+  'listPrompts',
+  'savePrompt',
+  'deletePrompt',
+  'recordPromptUse',
+  'getPromptSyncState',
+  'configurePromptSync',
+  'syncPromptVault',
+  'archivePromptSyncConflict',
+  'listPromptSyncConflicts',
+  'resolvePromptSyncConflicts',
+  'inspectPromptImport',
+  'importPromptVault',
+  'exportPromptVault'
 ] as const satisfies readonly DevhubApiMethod[]
 
 type MissingMethods = Exclude<DevhubApiMethod, (typeof devhubApiMethods)[number]>

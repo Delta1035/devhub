@@ -49,7 +49,9 @@ export function openEventStream(
   }
   response.once('close', close)
 
-  unsubscribe = subscribe((event) => write(`data: ${JSON.stringify(event)}\n\n`))
+  unsubscribe = subscribe((event) => {
+    if (event.type !== 'prompts-updated') write(`data: ${JSON.stringify(event)}\n\n`)
+  })
   write(`event: ready\ndata: ${JSON.stringify({ protocol: remoteProtocolVersion })}\n\n`)
 
   return {

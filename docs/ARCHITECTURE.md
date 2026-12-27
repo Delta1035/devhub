@@ -242,3 +242,12 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 - `packages/shared/src/recovery.ts` 定义会话恢复原因（`update` / `crash` / `restart`）、可恢复条目（批量任务、独立运行脚本、交互式终端）以及选择/恢复结果契约；`DevhubApi` 提供 `getSessionRecovery`、`restoreSessionRecovery`、`dismissSessionRecovery`，并由 `session-recovery-updated` 事件同步。
 - `session-recovery.ts` 监听 `run-updated` / `run-removed` / `group-updated` 实时将活跃任务（借助 `activeGroups` 去重批量任务覆盖的脚本）写入 `session-recovery.json`，空闲时保持磁盘无多余文件。`core.dispose(reason)` 在停止任何进程前先幂等冻结快照，确保更新（`update`）与正常退出（`restart`）能准确保留退出前任务；崩溃未执行 `dispose` 时保留现场（`crash`）。
 - 恢复时校验项目、脚本、批量任务与可用 shell 是否仍存在；若崩溃遗留进程（`runRegistry.orphans()`）仍存活，一键恢复前先结束遗留进程树再按「批量任务 → 独立脚本 → 交互式终端」顺序重启选中项。renderer 的纯逻辑放在 `features/recovery/recovery-model.ts`，由 `RecoveryDialog` 在应用入口弹窗提示。
+
+## 提示词库基础（开发中，#198）
+
+- shared 定义提示词文档、模板替换与仓库标识纯逻辑；`core/prompts/` 提供 Markdown/YAML 编解码和串行本地文件存储。
+- 提示词 CRUD、搜索与使用记录经本机 `DevhubApi` 访问；最近使用单独存于 `prompt-local.json`，仓库项目匹配通过已有绑定解析。`prompts-updated` 事件仅发本地 renderer，远程 HTTP 和 SSE 均拒绝提示词访问。
+- 本地 renderer 的 `features/prompts/` 提供筛选列表、编辑、变量替换和复制；草稿状态与业务操作放在独立控制器中。Markdown 使用禁用 HTML 的 `markdown-it` 解析，只渲染允许的文本节点和标签，不加载图片（ADR 0036）。
+- 手动 Git 同步复用安全凭据库，在隔离副本执行 fetch 和合并；受控 Git 环境禁用钩子及外部配置，发布使用可恢复事务。冲突处理在独立候选副本上校验后发布，并归档原始冲突现场；本地准备和发布使用串行锁，网络操作期间允许本地编辑并在发布前检查变化。
+- Git 子进程设有超时，并在核心关闭时终止活动进程树；标准目录导入使用独立候选和可恢复事务，导出不覆盖已有目录。
+- 导入在独立候选库中校验 ID、路径、UTF-8 和文件类型后以事务发布；导出创建新目录，不包含 Git 元数据或设备状态。编辑和删除可携带原始版本作并发校验，避免同步后用旧草稿覆盖新内容。使用方法见 `docs/PROMPT-VAULT.md`。

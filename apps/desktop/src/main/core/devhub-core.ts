@@ -1,4 +1,3 @@
-import { networkInterfaces } from 'os'
 import { join } from 'path'
 import type { DevhubApi, DevhubEvents } from '@devhub/shared'
 import { createJsonStore } from './storage/json-store'
@@ -49,10 +48,7 @@ import {
   emptyRecoveryFile,
   recoveryFileSchema
 } from './recovery/session-recovery'
-import { generateToken } from './remote/auth'
-import { listNetworkAddresses } from './remote/network-addresses'
-import { createRemoteConfigStore, emptyRemoteFile, remoteFileSchema } from './remote/remote-config'
-import { createRemoteHost } from './remote/remote-host'
+import { createCoreRemoteHost } from './remote/core-remote'
 import { createScriptService } from './scripts/script-service'
 import {
   createSettingsService,
@@ -65,6 +61,8 @@ import { createLocalApi } from './api/local-api'
 import { createRepositoryApi } from './api/repository-api'
 import { createRepositoryService } from './repositories/repository-service'
 import { createRepositoryStateStore } from './repositories/repository-store'
+import { createPromptApi } from './api/prompt-api'
+import { createPromptGitRunner } from './prompts/prompt-git-runner'
 import { withPreferredShell } from './shells/prefer-shell'
 import { createShellLocator } from './shells/shell-locator'
 import { createTerminalLocator } from './terminals/terminal-locator'
@@ -343,7 +341,15 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
     events
   })
 
+  const promptGit = createPromptGitRunner(join(env.dataDir, 'prompt-git-tools'))
   const api: DevhubApi = {
+    ...createPromptApi(
+      env.dataDir,
+      repositories,
+      () => events.emit({ type: 'prompts-updated' }),
+      env.credentialVault,
+      promptGit
+    ),
     ...createRepositoryApi(repositories),
     ...localApi,
     ...createGroupApi({ groupService, groupRunner, emit: (event) => events.emit(event) }),
@@ -382,21 +388,7 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
   }
 
   // Off unless enabled in remote.json; serves the same api object as IPC (ADR 0022).
-  const remote = createRemoteHost({
-    api,
-    subscribe: (listener) => events.subscribe(listener),
-    addresses: () => listNetworkAddresses(networkInterfaces()),
-    webRoot: env.webRoot,
-    appVersion: env.version,
-    config: createRemoteConfigStore({
-      store: createJsonStore({
-        filePath: join(env.dataDir, 'remote.json'),
-        schema: remoteFileSchema,
-        fallback: emptyRemoteFile
-      }),
-      generateToken
-    })
-  })
+  const remote = createCoreRemoteHost(env.dataDir, env.webRoot, env.version, api, events)
   void remote.start()
   void schedules.start().catch((error: unknown) => {
     console.error('[core] schedule service failed to start', error)
@@ -422,6 +414,7 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
         await recovery.freeze(reason)
         // No new remote requests while shutting down.
         await remote.dispose()
+        await promptGit.dispose?.()
         await schedules.dispose()
         // Cancel sequences first so no step starts while the runs are being stopped.
         groupRunner.dispose()

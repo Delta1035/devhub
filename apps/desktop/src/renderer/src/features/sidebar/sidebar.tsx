@@ -1,8 +1,10 @@
-import { Activity, CalendarClock, FolderGit2, FolderKanban, Layers3 } from 'lucide-react'
+import { Activity, BookText, CalendarClock, FolderGit2, FolderKanban, Layers3 } from 'lucide-react'
+import { access } from '@renderer/api'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 import { cn } from '@renderer/lib/utils'
 
-export type SidebarView = 'projects' | 'groups' | 'schedules' | 'repositories' | 'running'
+export type SidebarView =
+  'projects' | 'groups' | 'schedules' | 'repositories' | 'prompts' | 'running'
 
 interface SidebarProps {
   activeView: SidebarView
@@ -16,6 +18,7 @@ const navigationItems: { view: SidebarView; label: string; icon: typeof FolderKa
   { view: 'groups', label: '批量', icon: Layers3 },
   { view: 'schedules', label: '定时', icon: CalendarClock },
   { view: 'repositories', label: '仓库', icon: FolderGit2 },
+  { view: 'prompts', label: '提示词', icon: BookText },
   { view: 'running', label: '运行中', icon: Activity }
 ]
 
@@ -26,11 +29,12 @@ export function Sidebar({
   onViewChange,
   compact = true
 }: SidebarProps): React.JSX.Element {
+  const items = navigationItems.filter((item) => item.view !== 'prompts' || access.manage)
   if (compact) {
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center gap-2">
         <nav aria-label="功能导航" className="flex flex-col items-center gap-2">
-          {navigationItems.map(({ view, label, icon: Icon }) => {
+          {items.map(({ view, label, icon: Icon }) => {
             const selected = activeView === view
             return (
               <Tooltip key={view}>
@@ -84,7 +88,7 @@ export function Sidebar({
         <p className="px-2 py-1 text-[10px] font-semibold tracking-[0.18em] text-muted-foreground/70">
           功能
         </p>
-        {navigationItems.map(({ view, label, icon: Icon }) => {
+        {items.map(({ view, label, icon: Icon }) => {
           const selected = activeView === view
           return (
             <button
