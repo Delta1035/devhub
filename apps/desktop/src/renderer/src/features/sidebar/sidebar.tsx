@@ -1,10 +1,19 @@
-import { Activity, BookText, CalendarClock, FolderGit2, FolderKanban, Layers3 } from 'lucide-react'
+import {
+  Activity,
+  BookText,
+  CalendarClock,
+  FolderGit2,
+  FolderKanban,
+  Layers3,
+  Plug,
+  Sparkles
+} from 'lucide-react'
 import { access } from '@renderer/api'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 import { cn } from '@renderer/lib/utils'
 
 export type SidebarView =
-  'projects' | 'groups' | 'schedules' | 'repositories' | 'prompts' | 'running'
+  'projects' | 'groups' | 'schedules' | 'repositories' | 'prompts' | 'mcp' | 'skills' | 'running'
 
 interface SidebarProps {
   activeView: SidebarView
@@ -19,6 +28,8 @@ const navigationItems: { view: SidebarView; label: string; icon: typeof FolderKa
   { view: 'schedules', label: '定时', icon: CalendarClock },
   { view: 'repositories', label: '仓库', icon: FolderGit2 },
   { view: 'prompts', label: '提示词', icon: BookText },
+  { view: 'mcp', label: 'MCP', icon: Plug },
+  { view: 'skills', label: 'Skills', icon: Sparkles },
   { view: 'running', label: '运行中', icon: Activity }
 ]
 
@@ -29,7 +40,10 @@ export function Sidebar({
   onViewChange,
   compact = true
 }: SidebarProps): React.JSX.Element {
-  const items = navigationItems.filter((item) => item.view !== 'prompts' || access.manage)
+  const items = navigationItems.filter(
+    (item) =>
+      (item.view !== 'prompts' && item.view !== 'mcp' && item.view !== 'skills') || access.manage
+  )
   if (compact) {
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center gap-2">

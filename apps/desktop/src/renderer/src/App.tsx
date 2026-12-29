@@ -36,6 +36,16 @@ const RepositoryWorkspace = lazy(() =>
     })
   )
 )
+const SkillWorkspace = lazy(() =>
+  import('@renderer/features/skills/skill-workspace').then(({ SkillWorkspace }) => ({
+    default: SkillWorkspace
+  }))
+)
+const McpWorkspace = lazy(() =>
+  import('@renderer/features/mcp/mcp-workspace').then(({ McpWorkspace }) => ({
+    default: McpWorkspace
+  }))
+)
 const PromptWorkspace = lazy(() =>
   import('@renderer/features/prompts/prompt-workspace').then(({ PromptWorkspace }) => ({
     default: PromptWorkspace
@@ -58,7 +68,7 @@ function App(): React.JSX.Element {
       stored === 'running' ||
       stored === 'schedules' ||
       stored === 'repositories' ||
-      (stored === 'prompts' && access.manage)
+      ((stored === 'prompts' || stored === 'mcp' || stored === 'skills') && access.manage)
       ? stored
       : 'projects'
   })
@@ -197,6 +207,14 @@ function App(): React.JSX.Element {
             ) : activeView === 'repositories' ? (
               <Suspense>
                 <RepositoryWorkspace narrow={narrow} onOpenProject={selectProject} />
+              </Suspense>
+            ) : activeView === 'skills' && access.manage ? (
+              <Suspense>
+                <SkillWorkspace />
+              </Suspense>
+            ) : activeView === 'mcp' && access.manage ? (
+              <Suspense>
+                <McpWorkspace />
               </Suspense>
             ) : activeView === 'prompts' && access.manage ? (
               <Suspense>

@@ -5,6 +5,7 @@ import { PromptEditor } from './prompt-editor'
 import { PromptList } from './prompt-list'
 import { PromptSyncBar } from './prompt-sync-bar'
 import { PromptTransferActions } from './prompt-transfer-actions'
+import { PromptClientBar } from './prompt-client-bar'
 
 interface PromptWorkspaceProps {
   narrow: boolean
@@ -40,6 +41,11 @@ export function PromptWorkspace({
     <div className="flex min-h-0 flex-1 flex-col">
       <PromptSyncBar />
       <PromptTransferActions />
+      <PromptClientBar
+        selected={selected?.document}
+        documents={state.rows.map((row) => row.document)}
+        values={state.values}
+      />
       {state.error && (
         <div
           role="alert"

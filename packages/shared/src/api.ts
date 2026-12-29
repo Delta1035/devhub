@@ -22,9 +22,19 @@ import type {
   PromptSyncState,
   PromptConflictSet,
   PromptConflictResolutionInput,
-  PromptTransferInspection
+  PromptTransferInspection,
+  ClientPromptStatus,
+  PromptClient
 } from './prompts'
 import type { RunHistoryOutput, RunRecord } from './history'
+import type {
+  SkillBackup,
+  SkillClient,
+  SkillImportResult,
+  SkillRepository,
+  SkillView
+} from './skills'
+import type { McpClient, McpImportResult, McpServer, McpServerView } from './mcp'
 import type { RemoteConfigPatch, RemoteState } from './remote'
 import type {
   SessionRecoveryRestoreResult,
@@ -165,6 +175,30 @@ export interface DevhubApi {
   savePrompt(input: PromptDocument, expected?: PromptDocument | null): Promise<PromptDocument>
   deletePrompt(id: string, expected?: PromptDocument): Promise<void>
   recordPromptUse(id: string): Promise<void>
+  listPromptClients(): Promise<ClientPromptStatus[]>
+  importClientPrompt(client: PromptClient): Promise<PromptDocument>
+  activateClientPrompt(
+    client: PromptClient,
+    id: string,
+    values: Record<string, string>
+  ): Promise<void>
+  deactivateClientPrompt(client: PromptClient): Promise<void>
+  releaseClientPrompt(client: PromptClient): Promise<void>
+  listMcpServers(): Promise<McpServerView[]>
+  saveMcpServer(server: McpServer, expected: McpServer | null): Promise<void>
+  deleteMcpServer(name: string): Promise<void>
+  importMcpServers(client: McpClient): Promise<McpImportResult>
+  setMcpServerEnabled(name: string, client: McpClient, enabled: boolean): Promise<void>
+  releaseMcpServer(name: string, client: McpClient): Promise<void>
+  listSkills(): Promise<SkillView[]>
+  importSkills(client: SkillClient): Promise<SkillImportResult>
+  installSkill(name: string, source: SkillRepository): Promise<void>
+  setSkillEnabled(name: string, client: SkillClient, enabled: boolean): Promise<void>
+  releaseSkill(name: string, client: SkillClient): Promise<void>
+  updateSkill(name: string): Promise<string>
+  uninstallSkill(name: string): Promise<string>
+  listSkillBackups(): Promise<SkillBackup[]>
+  restoreSkillBackup(id: string): Promise<void>
   getPromptSyncState(): Promise<PromptSyncState>
   configurePromptSync(input: PromptSyncConfigurationInput): Promise<PromptSyncState>
   syncPromptVault(options?: {
@@ -255,6 +289,26 @@ export const devhubApiMethods = [
   'savePrompt',
   'deletePrompt',
   'recordPromptUse',
+  'listPromptClients',
+  'importClientPrompt',
+  'activateClientPrompt',
+  'deactivateClientPrompt',
+  'releaseClientPrompt',
+  'listMcpServers',
+  'saveMcpServer',
+  'deleteMcpServer',
+  'importMcpServers',
+  'setMcpServerEnabled',
+  'releaseMcpServer',
+  'listSkills',
+  'importSkills',
+  'installSkill',
+  'setSkillEnabled',
+  'releaseSkill',
+  'updateSkill',
+  'uninstallSkill',
+  'listSkillBackups',
+  'restoreSkillBackup',
   'getPromptSyncState',
   'configurePromptSync',
   'syncPromptVault',

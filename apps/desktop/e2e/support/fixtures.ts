@@ -29,7 +29,7 @@ interface Fixtures {
    * Launches DevHub on the test's own userData; call again after `app.close()` to restart.
    * Hidden by default; pass `{ headless: false }` for tests that assert real window visibility.
    */
-  launchDevhub: (options?: { headless?: boolean }) => Promise<DevhubApp>
+  launchDevhub: (options?: { headless?: boolean; homeDir?: string }) => Promise<DevhubApp>
   /** Creates a project directory with the given files and returns its absolute path. */
   createProject: (name: string, files: Record<string, string>) => Promise<string>
 }
@@ -47,6 +47,8 @@ export const test = base.extend<Fixtures>({
     const children: ReturnType<ElectronApplication['process']>[] = []
     const diagnostics: (() => Promise<void>)[] = []
     await use(async (options) => {
+      const homeDir = options?.homeDir ?? join(workDir, 'home')
+      await mkdir(homeDir, { recursive: true })
       const app = await electron.launch({
         args: [
           appDir,
@@ -56,7 +58,7 @@ export const test = base.extend<Fixtures>({
           // GitHub's Ubuntu runners cannot set up Chromium's SUID sandbox.
           ...(process.platform === 'linux' && process.env.CI ? ['--no-sandbox'] : [])
         ],
-        env: electronEnv(options?.headless)
+        env: electronEnv(options?.headless, homeDir)
       })
       launched.push(app)
       children.push(app.process())
@@ -155,12 +157,16 @@ export const packageJson = (scripts: Record<string, string>): string =>
  * VS Code terminals set ELECTRON_RUN_AS_NODE, which would start Electron as plain Node.
  * E2E windows are hidden unless a test opts out or the developer sets DEVHUB_E2E_HEADLESS=0.
  */
-function electronEnv(headless?: boolean): Record<string, string> {
+function electronEnv(headless?: boolean, homeDir?: string): Record<string, string> {
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined && key !== 'ELECTRON_RUN_AS_NODE') env[key] = value
   }
   if (headless === undefined) env.DEVHUB_E2E_HEADLESS ??= '1'
   else env.DEVHUB_E2E_HEADLESS = headless ? '1' : '0'
+  if (homeDir) {
+    env.HOME = homeDir
+    env.USERPROFILE = homeDir
+  }
   return env
 }

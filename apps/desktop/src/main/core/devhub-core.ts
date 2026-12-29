@@ -62,6 +62,8 @@ import { createRepositoryApi } from './api/repository-api'
 import { createRepositoryService } from './repositories/repository-service'
 import { createRepositoryStateStore } from './repositories/repository-store'
 import { createPromptApi } from './api/prompt-api'
+import { createMcpApi } from './api/mcp-api'
+import { createSkillApi } from './api/skill-api'
 import { createPromptGitRunner } from './prompts/prompt-git-runner'
 import { withPreferredShell } from './shells/prefer-shell'
 import { createShellLocator } from './shells/shell-locator'
@@ -350,6 +352,8 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
       env.credentialVault,
       promptGit
     ),
+    ...createMcpApi(env.dataDir, undefined, launchEnv),
+    ...createSkillApi(env.dataDir, promptGit),
     ...createRepositoryApi(repositories),
     ...localApi,
     ...createGroupApi({ groupService, groupRunner, emit: (event) => events.emit(event) }),

@@ -7,6 +7,11 @@ export function createMockPromptApi(): Pick<
   | 'savePrompt'
   | 'deletePrompt'
   | 'recordPromptUse'
+  | 'listPromptClients'
+  | 'importClientPrompt'
+  | 'activateClientPrompt'
+  | 'deactivateClientPrompt'
+  | 'releaseClientPrompt'
   | 'getPromptSyncState'
   | 'configurePromptSync'
   | 'syncPromptVault'
@@ -51,6 +56,36 @@ export function createMockPromptApi(): Pick<
     },
     async recordPromptUse() {
       mockEvents.emit({ type: 'prompts-updated' })
+    },
+    async listPromptClients() {
+      return [
+        {
+          client: 'claude',
+          path: '~/.claude/CLAUDE.md',
+          activeId: null,
+          status: 'unmanaged',
+          exists: false
+        },
+        {
+          client: 'codex',
+          path: '~/.codex/AGENTS.md',
+          activeId: null,
+          status: 'unmanaged',
+          exists: false
+        }
+      ]
+    },
+    async importClientPrompt() {
+      throw new Error('模拟模式没有客户端指令文件')
+    },
+    async activateClientPrompt() {
+      throw new Error('模拟模式不能修改客户端指令文件')
+    },
+    async deactivateClientPrompt() {
+      throw new Error('模拟模式不能修改客户端指令文件')
+    },
+    async releaseClientPrompt() {
+      throw new Error('模拟模式不能修改客户端指令文件')
     },
     async getPromptSyncState() {
       return sync

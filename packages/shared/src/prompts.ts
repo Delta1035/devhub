@@ -80,6 +80,15 @@ export type PromptView = {
   projects: { id: string; name: string; path: string }[]
 }
 
+export type PromptClient = 'claude' | 'codex'
+export interface ClientPromptStatus {
+  client: PromptClient
+  path: string
+  activeId: string | null
+  status: 'unmanaged' | 'active' | 'changed'
+  exists: boolean
+}
+
 export interface PromptSyncConfiguration {
   remoteUrl: string
   branch: string
