@@ -1,5 +1,5 @@
 import { join } from 'path'
-import type { DevhubApi, DevhubEvents } from '@devhub/shared'
+import { DevhubError, type DevhubApi, type DevhubEvents } from '@devhub/shared'
 import { createJsonStore } from './storage/json-store'
 import {
   createProjectService,
@@ -8,22 +8,26 @@ import {
 } from './projects/project-service'
 import { createDefaultDetectors } from './detectors/detect-scripts'
 import { launchDetached } from './editors/editor-launch'
-import { readRegistryKey, runInLoginShell } from './env/env-readers'
+import { readRegistryKey } from './env/env-readers'
+import { createProtectedShellReader } from './env/protected-shell-reader'
+import { createProtectedCommandRunner } from './process/protected-command'
 import { createLaunchEnvResolver } from './env/launch-env'
 import { createEditorService } from './editors/editor-service'
 import { createEditorLocator } from './editors/editor-locator'
 import { isDirectory } from './fs/is-directory'
 import { isFile } from './fs/is-file'
 import { systemDeps, writeFileEnsuringDir } from './fs/system-deps'
-import { createHealthMonitor } from './health/health-monitor'
+import { createCoreHealth } from './health/core-health'
 import { createRunHistory, emptyRunHistoryFile, runHistoryFileSchema } from './history/run-history'
 import { createHistoryLogStore } from './history/history-log-store'
-import { healthTargetOf } from './health/health-target'
-import { checkHttpOk, checkLocalHttp } from './net/http-check'
+import { checkHttpOk } from './net/http-check'
 import { checkLocalPort } from './net/local-port'
 import { createPortGuard } from './ports/port-guard'
 import { createPortOwnerFinder } from './ports/port-owner'
 import { createPortReleaser } from './ports/port-releaser'
+import { createListeningPortService } from './ports/listening-port-service'
+import { createPortProtectionSetup } from './ports/port-protection-setup'
+import { createCoreDisposer } from './core-disposer'
 import {
   createGroupHistory,
   emptyGroupHistoryFile,
@@ -39,7 +43,6 @@ import {
 } from './schedules/schedule-service'
 import { createEventBus } from './events/event-bus'
 import { createIdentityReader } from './process/process-identity'
-import { createProcessKiller } from './process/process-killer'
 import { nodePtySpawner } from './process/pty'
 import { createRunManager } from './process/run-manager'
 import { createRunRegistry, emptyRunsFile, runsFileSchema } from './process/run-registry'
@@ -99,6 +102,7 @@ export interface DevhubCore extends DevhubApi, DevhubEvents {
   diagnostics(): CoreRuntimeStats
   /** Stops all runs. Call before the host process exits so no orphans are left behind. */
   dispose(reason?: 'quit' | 'update'): Promise<void>
+  canForceQuit(): Promise<boolean>
 }
 
 /**
@@ -132,6 +136,9 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
     isFile,
     emit: (event) => events.emit(event)
   })
+  const { protection, killer } = createPortProtectionSetup(env.platform, settings)
+  const shellReader = createProtectedShellReader(killer)
+  const commandRunner = createProtectedCommandRunner(killer)
   // Read synchronously at every stop; kept current by the settings events.
   let stopGraceMs = 5000
   const applySettings = (value: { stopGraceSeconds: number }): void => {
@@ -147,7 +154,7 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
     platform: env.platform,
     env: process.env,
     readRegistryKey,
-    runInLoginShell
+    runInLoginShell: shellReader.run
   })
   // Linux captures the login shell once; start now so the first script does not wait for it.
   void launchEnv()
@@ -184,7 +191,6 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
     findOwner: createPortOwnerFinder({ platform: env.platform })
   })
 
-  const killer = createProcessKiller({ platform: env.platform })
   // Remembers started processes so a session after a crash can offer to stop leftovers.
   const runRegistry = createRunRegistry({
     store: createJsonStore({
@@ -213,7 +219,11 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
     scripts,
     portConflicts,
     portConflictPolicy: async () => (await settings.get()).portConflictPolicy,
-    releasePorts: createPortReleaser({ platform: env.platform, graceMs: () => stopGraceMs }),
+    releasePorts: createPortReleaser({
+      platform: env.platform,
+      graceMs: () => stopGraceMs,
+      managedOnly: true
+    }),
     projects,
     shells,
     spawn: nodePtySpawner,
@@ -223,6 +233,14 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
     emit: (event) => events.emit(event),
     graceMs: () => stopGraceMs,
     afterScriptStart: () => history.flush()
+  })
+  const listeningPorts = createListeningPortService({
+    platform: env.platform,
+    projects,
+    scripts,
+    runs,
+    graceMs: () => stopGraceMs,
+    protection
   })
 
   const groupService = createGroupService({
@@ -303,29 +321,7 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
     .rescanAll()
     .catch((error: unknown) => console.error('[core] workspace rescan failed', error))
 
-  const health = createHealthMonitor({
-    subscribe: (listener) => events.subscribe(listener),
-    resolveTarget: async (run) =>
-      healthTargetOf((await scripts.find(run.projectId, run.scriptId)).script),
-    checkers: {
-      checkPort: checkLocalPort,
-      checkHttp: (port, path) => checkLocalHttp(port, path),
-      checkAlive: async (runId) =>
-        runs.list().some((r) => r.id === runId && r.status === 'running'),
-      checkOutput: async (runId, pattern, regex) => {
-        try {
-          const text = runs.output(runId).data
-          if (regex) {
-            return new RegExp(pattern).test(text)
-          }
-          return text.includes(pattern)
-        } catch {
-          return false
-        }
-      }
-    },
-    emit: (event) => events.emit(event)
-  })
+  const health = createCoreHealth(events, runs, scripts)
 
   const repositories = createRepositoryService({
     store: createRepositoryStateStore(join(env.dataDir, 'repositories.json')),
@@ -343,8 +339,11 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
     events
   })
 
-  const promptGit = createPromptGitRunner(join(env.dataDir, 'prompt-git-tools'))
+  const promptGit = createPromptGitRunner(join(env.dataDir, 'prompt-git-tools'), (pid) =>
+    killer.forceKill(pid)
+  )
   const api: DevhubApi = {
+    ...listeningPorts,
     ...createPromptApi(
       env.dataDir,
       repositories,
@@ -352,7 +351,7 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
       env.credentialVault,
       promptGit
     ),
-    ...createMcpApi(env.dataDir, undefined, launchEnv),
+    ...createMcpApi(env.dataDir, undefined, launchEnv, commandRunner.run),
     ...createSkillApi(env.dataDir, promptGit),
     ...createRepositoryApi(repositories),
     ...localApi,
@@ -384,7 +383,12 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
     resizeRun: async (runId, cols, rows) => runs.resize(runId, cols, rows),
     removeRun: async (runId) => runs.remove(runId),
     getSettings: () => settings.get(),
-    updateSettings: (patch) => settings.update(patch),
+    updateSettings: (patch) =>
+      protection.run(() => {
+        if (disposer.isShuttingDown())
+          throw new DevhubError('SETTINGS_INVALID', '正在退出，请稍后再修改设置')
+        return settings.update(patch)
+      }),
     runScheduleNow: (scheduleId) => schedules.runNow(scheduleId),
     getRemoteState: () => remote.state(),
     updateRemoteConfig: (patch) => remote.update(patch),
@@ -398,7 +402,20 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
     console.error('[core] schedule service failed to start', error)
   })
 
-  let disposePromise: Promise<void> | null = null
+  const disposer = createCoreDisposer({
+    protection,
+    getSettings: () => settings.get(),
+    runs,
+    recovery,
+    remote,
+    promptGit,
+    schedules,
+    groups: groupRunner,
+    health,
+    history,
+    workspaces,
+    auxiliaryPids: () => [...shellReader.activePids(), ...commandRunner.activePids()]
+  })
 
   return {
     ...api,
@@ -412,23 +429,7 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
         sseClients: remote.sseCount()
       }
     },
-    dispose: (reason = 'quit') => {
-      if (disposePromise) return disposePromise
-      disposePromise = (async () => {
-        await recovery.freeze(reason)
-        // No new remote requests while shutting down.
-        await remote.dispose()
-        await promptGit.dispose?.()
-        await schedules.dispose()
-        // Cancel sequences first so no step starts while the runs are being stopped.
-        groupRunner.dispose()
-        health.dispose()
-        await runs.dispose()
-        // The runs just stopped are recorded as they exit; let those writes finish.
-        await history.flush()
-        await workspaces.flush()
-      })()
-      return disposePromise
-    }
+    dispose: (reason) => disposer.dispose(reason),
+    canForceQuit: () => disposer.canForceQuit()
   }
 }

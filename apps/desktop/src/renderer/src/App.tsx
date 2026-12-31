@@ -22,6 +22,7 @@ import { TitleBar } from '@renderer/features/title-bar/title-bar'
 import { useWorkspaceEventsSync, useWorkspaces } from '@renderer/features/workspaces/use-workspaces'
 import { narrowQuery, useMediaQuery } from '@renderer/lib/use-media-query'
 import { access } from '@renderer/api'
+import { PortWorkspace } from '@renderer/features/ports/port-workspace'
 
 // Opened now and then; also carries the QR code encoder.
 const SettingsPage = lazy(() =>
@@ -68,6 +69,7 @@ function App(): React.JSX.Element {
       stored === 'running' ||
       stored === 'schedules' ||
       stored === 'repositories' ||
+      (stored === 'ports' && access.manage) ||
       ((stored === 'prompts' || stored === 'mcp' || stored === 'skills') && access.manage)
       ? stored
       : 'projects'
@@ -208,6 +210,8 @@ function App(): React.JSX.Element {
               <Suspense>
                 <RepositoryWorkspace narrow={narrow} onOpenProject={selectProject} />
               </Suspense>
+            ) : activeView === 'ports' && access.manage ? (
+              <PortWorkspace />
             ) : activeView === 'skills' && access.manage ? (
               <Suspense>
                 <SkillWorkspace />

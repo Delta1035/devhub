@@ -18,6 +18,7 @@ interface ProcessDeps {
 export interface PromptGitProcessManager {
   run(cwd: string, args: string[], env: NodeJS.ProcessEnv): Promise<PromptGitResult>
   dispose(): Promise<void>
+  activePids(): number[]
 }
 
 export function createPromptGitProcessManager({
@@ -30,6 +31,7 @@ export function createPromptGitProcessManager({
   let disposed = false
   const active = new Set<number>()
   return {
+    activePids: () => [...active],
     run(cwd, args, env) {
       if (disposed) return Promise.reject(new Error('Git runner is closed'))
       return new Promise<PromptGitResult>((resolve, reject) => {
@@ -49,7 +51,7 @@ export function createPromptGitProcessManager({
         let timedOut = false
         const timer = setTimeout(() => {
           timedOut = true
-          if (pid) void forceKill(pid).catch(() => undefined)
+          if (pid) void forceKill(pid).catch((error: unknown) => reject(error))
         }, timeoutMs)
         const cleanup = (): void => {
           clearTimeout(timer)
@@ -77,7 +79,12 @@ export function createPromptGitProcessManager({
     },
     async dispose() {
       disposed = true
-      await Promise.allSettled([...active].map((pid) => forceKill(pid)))
+      const results = await Promise.allSettled([...active].map((pid) => forceKill(pid)))
+      const failure = results.find((result) => result.status === 'rejected')
+      if (failure?.status === 'rejected') {
+        disposed = false
+        throw failure.reason
+      }
     }
   }
 }

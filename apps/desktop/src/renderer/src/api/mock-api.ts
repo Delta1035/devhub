@@ -59,6 +59,15 @@ export function createMockApi(): DevhubApi {
     ...createMockMcpApi(),
     ...createMockSkillApi(),
     getAppInfo: mockGetAppInfo,
+    async listListeningPorts() {
+      return []
+    },
+    async releaseListeningPort() {
+      throw new Error('预览模式无法释放端口')
+    },
+    async stopPortProcesses() {
+      throw new Error('预览模式无法停止进程')
+    },
     async listProjects(): Promise<Project[]> {
       return [...projects]
     },

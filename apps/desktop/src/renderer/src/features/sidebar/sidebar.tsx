@@ -6,6 +6,7 @@ import {
   FolderKanban,
   Layers3,
   Plug,
+  Radio,
   Sparkles
 } from 'lucide-react'
 import { access } from '@renderer/api'
@@ -13,7 +14,15 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui
 import { cn } from '@renderer/lib/utils'
 
 export type SidebarView =
-  'projects' | 'groups' | 'schedules' | 'repositories' | 'prompts' | 'mcp' | 'skills' | 'running'
+  | 'projects'
+  | 'groups'
+  | 'schedules'
+  | 'repositories'
+  | 'prompts'
+  | 'mcp'
+  | 'skills'
+  | 'running'
+  | 'ports'
 
 interface SidebarProps {
   activeView: SidebarView
@@ -30,6 +39,7 @@ const navigationItems: { view: SidebarView; label: string; icon: typeof FolderKa
   { view: 'prompts', label: '提示词', icon: BookText },
   { view: 'mcp', label: 'MCP', icon: Plug },
   { view: 'skills', label: 'Skills', icon: Sparkles },
+  { view: 'ports', label: '端口占用', icon: Radio },
   { view: 'running', label: '运行中', icon: Activity }
 ]
 
@@ -42,7 +52,11 @@ export function Sidebar({
 }: SidebarProps): React.JSX.Element {
   const items = navigationItems.filter(
     (item) =>
-      (item.view !== 'prompts' && item.view !== 'mcp' && item.view !== 'skills') || access.manage
+      (item.view !== 'prompts' &&
+        item.view !== 'mcp' &&
+        item.view !== 'skills' &&
+        item.view !== 'ports') ||
+      access.manage
   )
   if (compact) {
     return (

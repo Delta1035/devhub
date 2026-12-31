@@ -115,11 +115,11 @@ export function ProjectSettingsPorts({
             <div className="flex items-center gap-2">
               <Sparkles className="size-4 text-primary" />
               <span className="text-xs font-semibold text-foreground">
-                终止占用进程 (terminate)
+                停止 DevHub 任务 (terminate)
               </span>
             </div>
             <p className="text-[11px] text-muted-foreground leading-relaxed">
-              启动时若端口被其他残留进程占用，自动结束旧进程整棵树并释放端口，无需手动杀进程。
+              启动时仅停止当前实例中占用端口的任务及其进程树；其他进程需要手动处理。
             </p>
           </button>
 
@@ -141,7 +141,7 @@ export function ProjectSettingsPorts({
               <span className="text-xs font-semibold text-foreground">报错并提示 (error)</span>
             </div>
             <p className="text-[11px] text-muted-foreground leading-relaxed">
-              启动前检测到端口占用时先弹出提示，交由用户手动决定是否强行启动或关闭占用程序。
+              启动前检测到端口占用时先弹出提示，交由用户手动决定如何处理。
             </p>
           </button>
         </div>

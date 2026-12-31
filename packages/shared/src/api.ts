@@ -54,6 +54,12 @@ import type {
 import type { Settings, SettingsPatch } from './settings'
 import type { Schedule, ScheduleInput } from './schedules'
 import type { WorkspacePatch, WorkspaceView } from './workspaces'
+import type {
+  ListeningPort,
+  StopPortRunResult,
+  PortProcessSelection,
+  PortProcessStopResult
+} from './ports'
 
 /**
  * The contract between any UI (desktop renderer, future mobile/PWA) and the DevHub core.
@@ -84,6 +90,9 @@ export interface DevhubApi {
   startScript(projectId: string, scriptId: string, options?: StartScriptOptions): Promise<Run>
   /** Ports the script needs that are already in use; empty when it can start. */
   checkScriptPorts(projectId: string, scriptId: string): Promise<PortConflict[]>
+  listListeningPorts(): Promise<ListeningPort[]>
+  releaseListeningPort(snapshot: string, runId: string): Promise<StopPortRunResult>
+  stopPortProcesses(selection: PortProcessSelection[]): Promise<PortProcessStopResult>
   /** Shells installed on this machine; the first one is the default. */
   listShells(): Promise<ShellInfo[]>
   /** Opens an interactive shell in the project directory (the default shell when omitted). */
@@ -235,6 +244,9 @@ export const devhubApiMethods = [
   'listScripts',
   'startScript',
   'checkScriptPorts',
+  'listListeningPorts',
+  'releaseListeningPort',
+  'stopPortProcesses',
   'listShells',
   'startShell',
   'stopRun',

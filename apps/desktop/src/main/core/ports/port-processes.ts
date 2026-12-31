@@ -8,6 +8,10 @@ export interface PortProcess {
   parentPid: number
   /** Null when the OS lists the process but withholds its creation time. */
   identity: string | null
+  /** OS-reported executable name, used to protect system services. */
+  name?: string
+  /** Linux session id, used to account for jobs stopped with the session leader. */
+  sessionId?: number
 }
 
 export type ReadPortProcesses = () => Promise<PortProcess[]>
@@ -25,7 +29,8 @@ const windowsProcesses = z.array(
   z.object({
     pid: z.number().int().positive(),
     parentPid: z.number().int().nonnegative(),
-    identity: z.string().regex(/^\d+$/).nullable()
+    identity: z.string().regex(/^\d+$/).nullable(),
+    name: z.string().min(1).optional()
   })
 )
 
@@ -44,7 +49,7 @@ export function createPortProcessesReader({
         'ForEach-Object { $created = if ($null -eq $_.CreationDate) { $null } else { ' +
         '$_.CreationDate.ToUniversalTime().Ticks.ToString() }; ' +
         '[pscustomobject]@{ pid = [int]$_.ProcessId; parentPid = [int]$_.ParentProcessId; ' +
-        'identity = $created } }); ConvertTo-Json -InputObject $rows -Compress; exit 0'
+        'identity = $created; name = [string]$_.Name } }); ConvertTo-Json -InputObject $rows -Compress; exit 0'
       const { stdout } = await exec('powershell.exe', [
         '-NoProfile',
         '-NonInteractive',
@@ -80,6 +85,7 @@ export function parsePortProcessStat(stat: string, bootId: string): PortProcess 
   const pid = Number(stat.slice(0, stat.indexOf(' ')))
   const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ')
   const parentPid = Number(fields[1])
+  const sessionId = Number(fields[3])
   const identity = fields[19]
   if (
     !Number.isInteger(pid) ||
@@ -95,7 +101,42 @@ export function parsePortProcessStat(stat: string, bootId: string): PortProcess 
   }
   // Zombies hold no sockets and cannot be terminated; their parent still has to reap them.
   if (fields[0] === 'Z' || fields[0] === 'X') return null
-  return { pid, parentPid, identity: `${bootId}:${identity}` }
+  const name = stat.slice(stat.indexOf('(') + 1, stat.lastIndexOf(')'))
+  if (!name) throw new Error('系统返回了无法识别的进程名称')
+  return {
+    pid,
+    parentPid,
+    identity: `${bootId}:${identity}`,
+    name,
+    ...(sessionId > 0 ? { sessionId } : {})
+  }
+}
+
+const protectedNames = new Set([
+  'devhub',
+  'system',
+  'systemd',
+  'systemd-resolve',
+  'systemd-resolved',
+  'dbus-daemon',
+  'sshd',
+  'networkmanager',
+  'polkitd',
+  'gnome-shell',
+  'xorg',
+  'xwayland',
+  'smss',
+  'csrss',
+  'wininit',
+  'winlogon',
+  'services',
+  'lsass',
+  'svchost',
+  'explorer'
+])
+
+export function isProtectedPortProcessName(name: string): boolean {
+  return protectedNames.has(name.toLowerCase().replace(/\.exe$/, ''))
 }
 
 export function hasAncestor(
@@ -118,9 +159,15 @@ export function protectedPortPids(
   platform: NodeJS.Platform
 ): Set<number> {
   const protectedPids = new Set(platform === 'win32' ? [0, 1, 2, 3, 4] : [0, 1])
+  for (const row of processes.values()) {
+    if (row.name && isProtectedPortProcessName(row.name)) protectedPids.add(row.pid)
+  }
   let pid = selfPid
-  while (pid > 0 && !protectedPids.has(pid)) {
+  const visited = new Set<number>()
+  while (pid > 0 && !visited.has(pid)) {
+    visited.add(pid)
     protectedPids.add(pid)
+    if (pid <= (platform === 'win32' ? 4 : 1)) break
     const process = processes.get(pid)
     if (!process) {
       // Windows retains a child's original parent PID after that parent exits.

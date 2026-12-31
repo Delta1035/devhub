@@ -179,7 +179,7 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 - `run-registry.ts` + `process-identity.ts`：把运行的 pid 与进程启动时间记入 `runs.json`，崩溃后下次启动发现仍存活的进程并提示用户处理。
 - `createDevhubCore` 返回 `DevhubCore`（`DevhubApi` + `dispose`）；主进程在 `before-quit` 中等待 `dispose()`（最多 10 秒）。
 - renderer 只传 id，命令由 core 重新扫描得到。
-- 端口冲突策略（#86）：`settings.portConflictPolicy` 默认为 `error`，`.devhub.yaml` 中脚本的同名字段可覆盖为 `error` / `terminate`。客户端的 shared 启动流程即时读取设置与脚本；明确声明端口的 `terminate` 交给 core 处理，`error` 保留占用详情提示。所有探测器为推断端口标记 `portsInferred: true`，即使配置 `terminate` 也回退到报告冲突，只有 YAML 显式 `port` / `ports` 可自动释放。RunManager 按脚本与端口排队，将尚未监听的受管运行也视为端口预留，避免并发启动穿透检查。自动接管先正常停止共享端口的受管服务，`ports/port-releaser.ts` 再核验实际监听者、停止受管进程或通过 `port-process-tree.ts` 结束外部进程树，确认全部端口释放后才 spawn。Linux 枚举 `/proc` 父子关系并用 SIGTERM → SIGKILL，Windows 用 CIM 读取身份并执行 `taskkill /T` → `/T /F`；结束前复核创建身份，保护自身、祖先和系统关键 PID，未知占用者、权限不足、身份变化或释放超时均报不可忽略的 `PORT_RELEASE_FAILED`。
+- 端口冲突策略（#86、#208）：`settings.portConflictPolicy` 默认为 `error`，`.devhub.yaml` 可覆盖为 `error` / `terminate`；推断端口仍只报告冲突。按用户要求，自动处理仅允许停止 DevHub 管理的运行，外部或未知监听者只报告，不再终止。RunManager 按脚本与端口排队，核验监听者后经正常运行停止流程处理受管进程，确认端口释放后才启动；身份变化、权限不足和释放失败均报告错误。
 
 ## 用编辑器打开项目（`core/editors/`）
 
@@ -266,3 +266,9 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 
 - `core/skills/` 对 Claude Code 与 Codex 用户级 Skill 做显式导入、仓库安装、内容快照及按客户端启停。导入保留源文件；客户端同名冲突、外部修改和不安全文件拒绝覆盖，停用将目录移入客户端备份。未完成操作持久化并等待显式解除管理（ADR 0039）。
 - 仓库获取复用受限 Git 进程；主副本以不可变目录存储，更新和卸载保留可恢复备份。shared 提供经 zod 校验的类型，全部 API 为 `local`；renderer 的无头控制器负责业务状态，视图负责交互。使用方法见 `docs/SKILLS.md`。
+
+## 项目任务端口（#208，进行中）
+
+- `core/ports/port-inventory.ts` 使用 Linux `ss` 或 Windows `Get-NetTCPConnection` 查询监听端口；`listening-port-service.ts` 将结果限制在已登记项目脚本声明或推断的端口，并通过 PID、进程树与启动身份识别受管任务。API 为 `local`，远程客户端不显示入口。
+- 手动操作接受一次性快照中由用户单独或批量选定的可识别监听进程；操作前重验监听状态、启动身份和受保护进程，确认窗口说明进程树、其他端口与其他实例的影响。当前实例受管任务走正常停止流程，外部进程使用进程树终止器；批量遇错后停止继续并逐项报告，最后复查所选端口。系统可能隐藏部分占用者，结果不会把已选进程结束等同于端口释放；未识别或无法核验的进程不能选择。未声明或未推断的端口无法提前关联任务。
+- 受保护端口保存在 `settings.json`，覆盖 TCP/UDP 的本地端口。`port-protection.ts` 在结束进程前核验进程树；Linux 对受管任务同时检查 PTY 会话，并将目标进程句柄与系统套接字 inode 交叉核对，跨网络命名空间或无法归属的套接字会保守拒绝。Windows 若受保护端口仍有活动套接字，因无法确认所有进程句柄而保守拒绝。设置写入与信号发送串行；停止、重启、批量、定时、残留清理及退出/更新均经保护检查，环境采集及 Git/MCP 后台命令的超时清理也使用受保护的停止流程。退出或更新被阻止时保留应用并允许解除保护后重试。

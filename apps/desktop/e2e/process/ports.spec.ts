@@ -11,7 +11,7 @@ import {
 
 const enableTermination = async (page: Page) => {
   await page.getByRole('button', { name: '设置', exact: true }).click()
-  await page.getByLabel('端口被占用时').selectOption({ label: '结束占用进程后启动' })
+  await page.getByLabel('端口被占用时').selectOption({ label: '停止占用端口的 DevHub 任务后启动' })
   await expect
     .poll(() => page.evaluate(() => (window as unknown as DevhubWindow).devhub.getSettings()))
     .toMatchObject({ portConflictPolicy: 'terminate' })
@@ -52,7 +52,7 @@ test('warns before starting a script whose port is taken, and can start it anywa
   expect(await httpBody(port)).toBe('original server')
 })
 
-test('the global terminate policy replaces a real listener through the run button', async ({
+test('the global terminate policy refuses to stop external listeners', async ({
   launchDevhub,
   createProject,
   listener
@@ -75,19 +75,10 @@ test('the global terminate policy replaces a real listener through the run butto
   await enableTermination(page)
 
   await page.getByRole('button', { name: '运行 web' }).click()
-  await expect.poll(() => httpBody(blocker.port)).toBe('replacement')
-  await expect.poll(() => hasExited(blocker)).toBe(true)
-  await expect(page.getByRole('alert').filter({ hasText: '端口已被占用' })).toBeHidden()
+  await expect(page.getByRole('alert')).toContainText('非当前 DevHub 实例管理')
+  expect(hasExited(blocker)).toBe(false)
+  expect(await httpBody(blocker.port)).toBe('old server')
   expect(hasExited(unrelated)).toBe(false)
-  expect(await httpBody(unrelated.port)).toBe('unrelated server')
-
-  await page.getByRole('button', { name: '停止 web' }).click()
-  await expect.poll(() => canBind(blocker.port)).toBe(true)
-  // A second UI start reuses the exact port after the replacement has exited.
-  await page.getByRole('button', { name: '运行 web' }).click()
-  await expect.poll(() => httpBody(blocker.port)).toBe('replacement')
-  await page.getByRole('button', { name: '停止 web' }).click()
-  await expect.poll(() => canBind(blocker.port)).toBe(true)
   expect(await httpBody(unrelated.port)).toBe('unrelated server')
 })
 
@@ -124,7 +115,7 @@ test('global termination preserves the holder of an inferred npm port', async ({
   expect(await httpBody(blocker.port)).toBe('inferred port owner')
 })
 
-test('a YAML terminate policy replaces the holder while the global default still rejects', async ({
+test('a YAML terminate policy also refuses to stop an external listener', async ({
   launchDevhub,
   createProject,
   listener
@@ -145,15 +136,12 @@ test('a YAML terminate policy replaces the holder while the global default still
   await addProjectViaApi(page, dir)
 
   await page.getByRole('button', { name: '运行 api' }).click()
-  await expect.poll(() => httpBody(blocker.port)).toBe('yaml-replacement')
-  await expect.poll(() => hasExited(blocker)).toBe(true)
-  const row = page.locator('main li', { hasText: 'node server.js' })
-  await expect(row.getByTitle(`检查：GET http://localhost:${blocker.port}/`)).toHaveText('就绪')
+  await expect(page.getByRole('alert')).toContainText('非当前 DevHub 实例管理')
+  expect(await httpBody(blocker.port)).toBe('old YAML server')
+  expect(hasExited(blocker)).toBe(false)
   expect(
     await page.evaluate(() => (window as unknown as DevhubWindow).devhub.getSettings())
   ).toMatchObject({ portConflictPolicy: 'error' })
-  await page.getByRole('button', { name: '停止 api' }).click()
-  await expect.poll(() => canBind(blocker.port)).toBe(true)
 })
 
 test('a YAML replacement stops a managed run before taking over the same port', async ({
@@ -202,7 +190,7 @@ test('a YAML replacement stops a managed run before taking over the same port', 
 })
 
 for (const mode of ['serial', 'parallel'] as const) {
-  test(`a ${mode} group replaces only its occupied listeners from the group run button`, async ({
+  test(`a ${mode} group preserves external listeners when task ports are occupied`, async ({
     launchDevhub,
     createProject,
     listener
@@ -259,17 +247,19 @@ for (const mode of ['serial', 'parallel'] as const) {
     const detail = page.getByRole('region', { name: '任务运行 replace listeners' })
     await detail.getByRole('button', { name: '执行', exact: true }).click()
 
-    // Windows performs verified CIM snapshots for each sequential port takeover.
-    await expect(item).toContainText('运行中 2/2', { timeout: 35_000 })
-    await expect.poll(() => httpBody(first.port)).toBe('group-first')
-    await expect.poll(() => httpBody(second.port)).toBe('group-second')
-    await expect.poll(() => [hasExited(first), hasExited(second)]).toEqual([true, true])
+    await expect
+      .poll(
+        async () =>
+          (
+            await page.evaluate(() => (window as unknown as DevhubWindow).devhub.listGroupStates())
+          )[0]?.status,
+        { timeout: 35_000 }
+      )
+      .toBe('failed')
+    expect(await httpBody(first.port)).toBe('old first')
+    expect(await httpBody(second.port)).toBe('old second')
+    expect([hasExited(first), hasExited(second)]).toEqual([false, false])
     expect(hasExited(unrelated)).toBe(false)
-    expect(await httpBody(unrelated.port)).toBe('outside the group')
-
-    await detail.getByRole('button', { name: '停止全部' }).click()
-    await expect.poll(() => canBind(first.port)).toBe(true)
-    await expect.poll(() => canBind(second.port)).toBe(true)
     expect(await httpBody(unrelated.port)).toBe('outside the group')
   })
 }

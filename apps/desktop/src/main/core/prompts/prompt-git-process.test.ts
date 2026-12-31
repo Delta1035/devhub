@@ -66,4 +66,35 @@ describe('prompt Git process lifecycle', () => {
     expect(forceKill).toHaveBeenCalledWith(1234)
     await expect(manager.run('working-directory', ['status'], {})).rejects.toThrow(/closed/i)
   })
+
+  it('reports protection failure without forgetting the still-running process', async () => {
+    vi.useFakeTimers()
+    try {
+      const child = Object.assign(new EventEmitter(), {
+        pid: 1234,
+        stdout: new PassThrough(),
+        stderr: new PassThrough()
+      }) as unknown as ChildProcessByStdio<null, Readable, Readable>
+      const forceKill = vi.fn(async () => {
+        throw new Error('受保护端口 8080')
+      })
+      const manager = createPromptGitProcessManager({
+        start: () => child,
+        forceKill,
+        timeoutMs: 10
+      })
+      const running = expect(manager.run('working-directory', ['status'], {})).rejects.toThrow(
+        '受保护端口'
+      )
+      await vi.advanceTimersByTimeAsync(10)
+      await running
+      expect(manager.activePids()).toEqual([1234])
+      await expect(manager.dispose()).rejects.toThrow('受保护端口')
+      expect(manager.activePids()).toEqual([1234])
+      child.emit('close', 0)
+      await expect(manager.dispose()).resolves.toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

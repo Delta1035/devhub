@@ -39,7 +39,7 @@ Removing a project that belongs to a workspace excludes it from later scans; you
 3. Stopping a script ends its whole process tree, including servers started by a wrapper such as `mvnw` or `pnpm`.
 4. The history button lists the last 20 runs of the script, with their logs.
 
-If a port is already taken when you start a script, DevHub tells you which process holds it before starting. For ports explicitly declared in `.devhub.yaml`, you can have DevHub stop the holder first; see [Port conflicts](./devhub-yaml#port-conflicts). Inferred ports only report the conflict.
+If a port is already taken when you start a script, DevHub tells you which process holds it. For ports explicitly declared in `.devhub.yaml`, you can have DevHub stop a task managed by this instance first; see [Port conflicts](./devhub-yaml#port-conflicts). Other processes and inferred ports only report the conflict.
 
 DevHub also detects:
 

@@ -59,6 +59,7 @@ export async function mockGetSettings(): Promise<Settings> {
     editorPaths: { vscode: null, idea: null },
     stopGraceSeconds: 5,
     portConflictPolicy: 'terminate',
+    protectedPorts: [],
     closeAction: 'tray',
     customShells: []
   }
@@ -73,6 +74,7 @@ export async function mockUpdateSettings(patch: Partial<Settings>): Promise<Sett
     },
     stopGraceSeconds: patch.stopGraceSeconds ?? 5,
     portConflictPolicy: patch.portConflictPolicy ?? 'terminate',
+    protectedPorts: patch.protectedPorts ?? [],
     closeAction: patch.closeAction ?? 'tray',
     customShells: patch.customShells ?? []
   }

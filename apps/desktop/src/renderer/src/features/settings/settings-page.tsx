@@ -293,7 +293,7 @@ function ProcessSection({ settings, save }: SectionProps): React.JSX.Element {
       <SettingRow
         label="端口被占用时"
         htmlFor="settings-port-conflict-policy"
-        description="仅自动释放脚本明确配置的端口，会结束占用服务及其子进程；推断端口仍报告冲突"
+        description="仅停止当前实例中占用脚本明确配置端口的任务；其他进程和推断端口只报告冲突"
       >
         <select
           id="settings-port-conflict-policy"
@@ -304,7 +304,7 @@ function ProcessSection({ settings, save }: SectionProps): React.JSX.Element {
           }
         >
           <option value="error">报告冲突</option>
-          <option value="terminate">结束占用进程后启动</option>
+          <option value="terminate">停止占用端口的 DevHub 任务后启动</option>
         </select>
       </SettingRow>
       <SettingRow

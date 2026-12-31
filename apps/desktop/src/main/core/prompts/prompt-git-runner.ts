@@ -14,12 +14,16 @@ export interface PromptGitRunner {
   init(cwd: string): Promise<void>
   run(cwd: string, args: string[], token?: string): Promise<PromptGitResult>
   dispose?(): Promise<void>
+  activePids?(): number[]
 }
 
-export function createPromptGitRunner(dataDir: string): PromptGitRunner {
+export function createPromptGitRunner(
+  dataDir: string,
+  forceKill?: (pid: number) => Promise<void>
+): PromptGitRunner {
   const platform = process.platform === 'win32' ? 'win32' : 'linux'
   const hooksDir = join(dataDir, 'empty-hooks')
-  const processes = createPromptGitProcessManager({ platform })
+  const processes = createPromptGitProcessManager({ platform, forceKill })
 
   async function execute(cwd: string, args: string[], token?: string): Promise<PromptGitResult> {
     await mkdir(hooksDir, { recursive: true })
@@ -60,6 +64,7 @@ export function createPromptGitRunner(dataDir: string): PromptGitRunner {
 
   return {
     dispose: () => processes.dispose(),
+    activePids: () => processes.activePids(),
     async init(cwd) {
       try {
         await lstat(join(cwd, '.git'))

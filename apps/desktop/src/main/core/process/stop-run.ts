@@ -57,11 +57,13 @@ async function stopRunningEntry(entry: RunEntry, deps: StopDeps): Promise<void> 
     // Ctrl+C does not end an interactive shell; hang it up like closing a terminal window.
     if (entry.run.kind === 'shell') await killer.hangup(entry.pty)
     else {
-      killer.interrupt(entry.pty)
+      const promptFrom = platform === 'win32' ? entry.output.snapshot().end : 0
+      await killer.interrupt(entry.pty)
       if (platform === 'win32') {
         stopAnswering = answerBatchPrompt(
           () => entry.output.snapshot(),
-          (data) => entry.pty.write(data)
+          (data) => entry.pty.write(data),
+          promptFrom
         )
       }
     }

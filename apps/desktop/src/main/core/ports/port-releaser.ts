@@ -27,11 +27,13 @@ export interface PortReleaserDeps {
   execFile?: PortExecFile
   kill?: (pid: number, signal: NodeJS.Signals) => void
   selfPid?: number
+  managedOnly?: boolean
 }
 
 export type ReleasePorts = (
   script: Pick<Script, 'ports'>,
-  managedRuns?: ManagedPortRun[]
+  managedRuns?: ManagedPortRun[],
+  verifySnapshot?: (allowMissing: boolean) => Promise<void>
 ) => Promise<void>
 
 /** A failed release is never an ignorable conflict: starting would target the wrong listener. */
@@ -43,11 +45,12 @@ export function createPortReleaser({
   execFile,
   kill,
   selfPid = process.pid,
+  managedOnly = false,
   findOwners = createPortOwnersFinder({ platform, execFile }),
   readProcesses = createPortProcessesReader({ platform, execFile }),
   isPortInUse = checkLocalPort
 }: PortReleaserDeps): ReleasePorts {
-  return async (script, managedRuns = []) => {
+  return async (script, managedRuns = [], verifySnapshot) => {
     const ports = [...new Set(script.ports ?? [])]
     if (ports.length === 0) return
     try {
@@ -64,10 +67,14 @@ export function createPortReleaser({
         return owners
       }
       const owners = new Map<number, PortOwner>()
+      await verifySnapshot?.(false)
       for (const port of ports) {
         for (const owner of await ownersOf(port)) owners.set(owner.pid, owner)
       }
-      if (owners.size === 0) return
+      if (owners.size === 0) {
+        await verifySnapshot?.(false)
+        return
+      }
       const processes = new Map((await readProcesses()).map((row) => [row.pid, row]))
       const protectedPids = protectedPortPids(selfPid, processes, platform)
       const managed = new Map<number, ManagedPortRun>()
@@ -86,12 +93,29 @@ export function createPortReleaser({
         } else external.push(row)
       }
 
+      if (managedOnly && external.length > 0) {
+        throw new Error(
+          `端口被非当前 DevHub 实例管理的进程占用（PID ${external.map((row) => row.pid).join('、')}），请手动处理`
+        )
+      }
+
+      let started = false
       for (const run of managed.values()) {
+        await verifySnapshot?.(started)
         const current = new Map((await readProcesses()).map((row) => [row.pid, row]))
+        const currentlyProtected = protectedPortPids(selfPid, current, platform)
+        for (const process of current.values()) {
+          if (!hasAncestor(process.pid, run.pid, current)) continue
+          if (currentlyProtected.has(process.pid)) {
+            throw new Error(`拒绝结束受保护进程 PID ${process.pid}`)
+          }
+          if (!process.identity) throw new Error(`无法核验进程 PID ${process.pid} 的启动身份`)
+        }
         if (current.get(run.pid)?.identity !== processes.get(run.pid)?.identity) {
           throw new Error(`受管进程 PID ${run.pid} 身份已变化，拒绝结束`)
         }
         await run.stop()
+        started = true
       }
       await createPortProcessTerminator({
         platform,
@@ -101,8 +125,16 @@ export function createPortReleaser({
         forceTimeoutMs,
         selfPid,
         execFile,
-        kill
+        kill,
+        beforeSignal: verifySnapshot
+          ? async () => {
+              await verifySnapshot(started)
+              started = true
+            }
+          : undefined
       })(external)
+
+      if (!started) await verifySnapshot?.(false)
 
       const deadline = Date.now() + grace
       for (;;) {

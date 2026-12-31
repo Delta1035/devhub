@@ -211,6 +211,7 @@ describe('createRunManager', () => {
     await manager.start('p1', 'npm:dev')
     await manager.start('p1', 'npm:api')
     const disposing = manager.dispose()
+    await vi.advanceTimersByTimeAsync(0)
     for (const pty of ptys) pty.emitExit(0)
     await disposing
     expect(killer.interrupt).toHaveBeenCalledTimes(2)

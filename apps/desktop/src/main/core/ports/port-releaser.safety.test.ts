@@ -39,6 +39,18 @@ describe('port release failures and ownership', () => {
     expect(kill).not.toHaveBeenCalled()
   })
 
+  it('does not report success when the confirmed listener disappears before enumeration', async () => {
+    const { release, kill } = fixture({
+      findOwners: async () => [],
+      isPortInUse: async () => false
+    })
+    const verify = vi.fn(async () => {
+      if (verify.mock.calls.length > 1) throw new Error('监听者已变化')
+    })
+    await expect(release({ ports: [5173] }, [], verify)).rejects.toThrow('监听者已变化')
+    expect(kill).not.toHaveBeenCalled()
+  })
+
   it('releases all reported listeners once, even with duplicate requested ports', async () => {
     const { release, rows, kill, findOwners } = fixture()
     rows.set(43, { pid: 43, parentPid: 1, identity: 'second listener' })
@@ -60,6 +72,27 @@ describe('port release failures and ownership', () => {
       code: 'PORT_RELEASE_FAILED',
       message: expect.stringContaining('无法确定端口 5173')
     })
+    expect(kill).not.toHaveBeenCalled()
+  })
+
+  it('does not terminate an external listener in managed-only mode', async () => {
+    const { release, kill } = fixture({ managedOnly: true })
+    await expect(release({ ports: [5173] })).rejects.toThrow('非当前 DevHub 实例管理')
+    expect(kill).not.toHaveBeenCalled()
+  })
+
+  it('does not stop a managed run when another listener is external', async () => {
+    const { release, rows, kill, findOwners } = fixture({ managedOnly: true })
+    rows.set(43, { pid: 43, parentPid: 1, identity: 'external' })
+    findOwners.mockResolvedValue([
+      { pid: 42, name: 'managed' },
+      { pid: 43, name: 'external' }
+    ])
+    const stop = vi.fn(async () => undefined)
+    await expect(release({ ports: [5173] }, [{ pid: 42, stop }])).rejects.toThrow(
+      '非当前 DevHub 实例管理'
+    )
+    expect(stop).not.toHaveBeenCalled()
     expect(kill).not.toHaveBeenCalled()
   })
 
@@ -115,6 +148,15 @@ describe('port release failures and ownership', () => {
       message: expect.stringContaining('释放超时')
     })
     expect(stop).toHaveBeenCalledTimes(1)
+    expect(kill).not.toHaveBeenCalled()
+  })
+
+  it('does not stop a managed run containing a protected descendant', async () => {
+    const { release, rows, kill } = fixture()
+    rows.set(43, { pid: 43, parentPid: 42, identity: 'service', name: 'sshd' })
+    const stop = vi.fn(async () => undefined)
+    await expect(release({ ports: [5173] }, [{ pid: 42, stop }])).rejects.toThrow('受保护进程')
+    expect(stop).not.toHaveBeenCalled()
     expect(kill).not.toHaveBeenCalled()
   })
 

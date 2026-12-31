@@ -181,7 +181,7 @@ describe('RunManager stop failures', () => {
     })
     await expect(manager.start(project.id, replacement.id)).rejects.toBe(failure)
     expect(harness.spawned).toHaveLength(1)
-    expect(releasePorts).toHaveBeenCalledTimes(1)
+    expect(releasePorts).toHaveBeenCalledTimes(2)
     expect(manager.list()).toEqual([running])
 
     harness.killer.interrupt.mockImplementation((pty) => {
@@ -189,8 +189,10 @@ describe('RunManager stop failures', () => {
     })
     const replaced = await manager.start(project.id, replacement.id)
     expect(harness.spawned).toHaveLength(2)
-    expect(releasePorts).toHaveBeenCalledTimes(2)
-    expect(releasePorts).toHaveBeenLastCalledWith(replacement, [])
+    expect(releasePorts).toHaveBeenCalledTimes(3)
+    expect(releasePorts).toHaveBeenLastCalledWith(replacement, [
+      { pid: running.pid, stop: expect.any(Function) }
+    ])
     expect(manager.list()).toEqual([
       expect.objectContaining({ id: running.id, status: 'exited', stopped: true }),
       expect.objectContaining({ id: replaced.id, status: 'running', stopped: false })

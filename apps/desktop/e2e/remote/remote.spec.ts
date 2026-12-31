@@ -84,7 +84,10 @@ test('a remote client drives scripts over HTTP and follows them over SSE', async
     ['addProject', [dir]],
     ['updateSettings', [{ stopGraceSeconds: 1 }]],
     ['startShell', [project.id]],
-    ['writeRunInput', [run.id, 'x']]
+    ['writeRunInput', [run.id, 'x']],
+    ['listListeningPorts', []],
+    ['releaseListeningPort', ['00000000-0000-4000-8000-000000000000', 'run-id']],
+    ['stopPortProcesses', [[{ snapshot: '00000000-0000-4000-8000-000000000000', pid: 123 }]]]
   ] as const) {
     const response = await fetch(`${base}/${method}`, {
       method: 'POST',

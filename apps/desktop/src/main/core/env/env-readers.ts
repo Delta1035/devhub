@@ -37,7 +37,15 @@ export function runInLoginShell(
   shell: string,
   command: string,
   env: Record<string, string>,
-  timeoutMs: number
+  timeoutMs: number,
+  terminate: (pid: number) => Promise<void> = async (pid) => {
+    try {
+      process.kill(-pid, 'SIGKILL')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error
+    }
+  },
+  lifecycle?: { start(pid: number): void; exit(pid: number): void }
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     // Detached into its own session, so the interactive shell cannot take over the terminal
@@ -47,24 +55,29 @@ export function runInLoginShell(
       detached: true,
       stdio: ['ignore', 'pipe', 'ignore']
     })
+    if (child.pid !== undefined) lifecycle?.start(child.pid)
     const chunks: Buffer[] = []
     let size = 0
+    let failed = false
     const fail = (error: Error): void => {
+      if (failed) return
+      failed = true
       clearTimeout(timer)
-      if (child.pid !== undefined) {
+      void (async () => {
         try {
-          process.kill(-child.pid, 'SIGKILL')
-        } catch {
-          // Already gone.
+          if (child.pid !== undefined) await terminate(child.pid)
+          reject(error)
+        } catch (terminationError) {
+          reject(terminationError)
         }
-      }
-      reject(error)
+      })()
     }
     const timer = setTimeout(
       () => fail(new Error(`${shell} did not finish within ${timeoutMs} ms`)),
       timeoutMs
     )
     child.stdout.on('data', (chunk: Buffer) => {
+      if (failed) return
       size += chunk.length
       if (size > maxShellOutput)
         fail(new Error(`${shell} printed more than ${maxShellOutput} bytes`))
@@ -72,8 +85,9 @@ export function runInLoginShell(
     })
     child.once('error', fail)
     child.once('close', () => {
+      if (child.pid !== undefined) lifecycle?.exit(child.pid)
       clearTimeout(timer)
-      resolve(Buffer.concat(chunks).toString('utf8'))
+      if (!failed) resolve(Buffer.concat(chunks).toString('utf8'))
     })
   })
 }

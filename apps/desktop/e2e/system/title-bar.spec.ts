@@ -17,6 +17,7 @@ test('the title bar replaces the system frame and drives the window', async ({ l
     })
   const titleBar = page.getByRole('banner')
   await expect(titleBar.getByRole('heading', { name: 'DevHub' })).toBeVisible()
+  await expect(titleBar.getByText('开发环境')).toHaveCount(0)
   // The app's own version, not Electron's.
   const { version } = JSON.parse(
     await readFile(resolve(__dirname, '../../package.json'), 'utf8')

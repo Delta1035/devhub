@@ -14,9 +14,9 @@ const fakePty = (pid: number) =>
 const errno = (code: string): NodeJS.ErrnoException => Object.assign(new Error(code), { code })
 
 describe('createProcessKiller on win32', () => {
-  it('interrupts with Ctrl+C through the console', () => {
+  it('interrupts with Ctrl+C through the console', async () => {
     const pty = fakePty(42)
-    createProcessKiller({ platform: 'win32', execFile: vi.fn() }).interrupt(pty)
+    await createProcessKiller({ platform: 'win32', execFile: vi.fn() }).interrupt(pty)
     expect(pty.write).toHaveBeenCalledWith('\x03')
   })
 
@@ -51,9 +51,9 @@ describe('createProcessKiller on win32', () => {
 })
 
 describe('createProcessKiller on linux', () => {
-  it('interrupts the process group with SIGTERM', () => {
+  it('interrupts the process group with SIGTERM', async () => {
     const kill = vi.fn()
-    createProcessKiller({ platform: 'linux', kill }).interrupt(fakePty(42))
+    await createProcessKiller({ platform: 'linux', kill }).interrupt(fakePty(42))
     expect(kill).toHaveBeenCalledWith(-42, 'SIGTERM')
   })
 
@@ -127,17 +127,17 @@ describe('createProcessKiller on linux', () => {
       throw errno('ESRCH')
     })
     const killer = createProcessKiller({ platform: 'linux', kill, listSession: async () => [] })
-    expect(() => killer.interrupt(fakePty(42))).not.toThrow()
+    await expect(killer.interrupt(fakePty(42))).resolves.toBeUndefined()
     await expect(killer.forceKill(42)).resolves.toBeUndefined()
   })
 
-  it('rethrows other errors', () => {
+  it('rethrows other errors', async () => {
     const kill = vi.fn(() => {
       throw errno('EPERM')
     })
-    expect(() => createProcessKiller({ platform: 'linux', kill }).interrupt(fakePty(42))).toThrow(
-      'EPERM'
-    )
+    await expect(
+      createProcessKiller({ platform: 'linux', kill }).interrupt(fakePty(42))
+    ).rejects.toThrow('EPERM')
   })
 })
 

@@ -17,6 +17,7 @@ export interface PortProcessTreeDeps {
   selfPid?: number
   execFile?: PortExecFile
   kill?: (pid: number, signal: NodeJS.Signals) => void
+  beforeSignal?: (pid: number) => Promise<void>
 }
 
 const execFileAsync = promisify(execFile)
@@ -31,6 +32,7 @@ export function createPortProcessTerminator({
   forceTimeoutMs = 5000,
   selfPid = process.pid,
   execFile: exec = (file, args) => execFileAsync(file, args, { windowsHide: true, timeout: 5000 }),
+  beforeSignal = async () => undefined,
   kill = (pid, signal) => process.kill(pid, signal)
 }: PortProcessTreeDeps): (roots: PortProcess[]) => Promise<void> {
   return async (roots) => {
@@ -96,6 +98,8 @@ export function createPortProcessTerminator({
 
     const signal = async (row: PortProcess, name: NodeJS.Signals): Promise<void> => {
       if (!(await verify(row))) return
+      await beforeSignal(row.pid)
+      if (!(await verify(row))) return
       try {
         kill(row.pid, name)
       } catch (error) {
@@ -104,6 +108,8 @@ export function createPortProcessTerminator({
     }
 
     const taskkill = async (row: PortProcess, force: boolean): Promise<void> => {
+      if (!(await verify(row))) return
+      await beforeSignal(row.pid)
       if (!(await verify(row))) return
       try {
         await exec('taskkill', ['/PID', String(row.pid), '/T', ...(force ? ['/F'] : [])])

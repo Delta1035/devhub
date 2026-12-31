@@ -47,6 +47,7 @@ test('the web app connects with the QR link and drives scripts, without desktop-
   await expect(web.getByRole('button', { name: '新建终端' })).toHaveCount(0)
   await expect(web.getByRole('button', { name: /用 .+ 打开 app/ })).toHaveCount(0)
   await expect(web.getByRole('button', { name: '添加' })).toHaveCount(0)
+  await expect(web.getByRole('button', { name: '端口占用' })).toHaveCount(0)
 
   await web.getByRole('button', { name: '停止 tick' }).click()
   await expect(tickRow.getByText('已停止')).toBeVisible()

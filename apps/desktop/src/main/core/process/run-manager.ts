@@ -47,6 +47,7 @@ export interface RunManager {
   remove(runId: unknown): void
   /** Stops every active run; used when DevHub quits so no orphans are left behind. */
   dispose(): Promise<void>
+  resumeAfterFailedDispose(): void
 }
 
 export interface RunManagerDeps {
@@ -176,13 +177,13 @@ export function createRunManager({
               run.status !== 'exited' &&
               (scriptPorts.get(run.id) ?? []).some((port) => script.ports?.includes(port))
           )
-          for (const entry of sharing) await stopEntry(entry)
           await releasePorts(
             script,
             [...entries.values()]
               .filter(({ run }) => run.status !== 'exited')
               .map((entry) => ({ pid: entry.run.pid, stop: () => stopEntry(entry) }))
           )
+          for (const entry of sharing) await stopEntry(entry)
           const conflicts = await portConflicts(script)
           if (conflicts.length > 0) {
             throw new DevhubError(
@@ -378,9 +379,21 @@ export function createRunManager({
       emit({ type: 'run-removed', runId: entry.run.id })
     },
 
+    resumeAfterFailedDispose() {
+      disposed = false
+    },
+
     async dispose() {
       disposed = true
-      await Promise.all([launches.idle(), ...[...entries.values()].map(stopEntry)])
+      try {
+        await launches.idle()
+        const results = await Promise.allSettled([...entries.values()].map(stopEntry))
+        const failure = results.find((result) => result.status === 'rejected')
+        if (failure?.status === 'rejected') throw failure.reason
+      } catch (error) {
+        disposed = false
+        throw error
+      }
     }
   }
 }

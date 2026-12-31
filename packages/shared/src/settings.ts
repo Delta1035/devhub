@@ -26,6 +26,12 @@ export const settingsSchema = z.object({
   stopGraceSeconds: z.number().int().min(1).max(60),
   /** Existing settings keep reporting conflicts until the user explicitly opts in. */
   portConflictPolicy: portConflictPolicySchema.default('error'),
+  /** Ports whose listeners must not be terminated by DevHub. */
+  protectedPorts: z
+    .array(z.number().int().min(1).max(65535))
+    .max(100)
+    .refine((ports) => new Set(ports).size === ports.length, '端口不能重复')
+    .default([]),
   /** Closing the window: keep running in the tray, or quit (stopping every run). */
   closeAction: z.enum(['tray', 'quit']),
   /** Defaults to none, so settings files written before this field existed still load. */
@@ -38,6 +44,7 @@ export const defaultSettings: Settings = {
   editorPaths: { vscode: null, idea: null },
   stopGraceSeconds: 5,
   portConflictPolicy: 'error',
+  protectedPorts: [],
   closeAction: 'tray',
   customShells: []
 }
@@ -50,6 +57,7 @@ export const settingsPatchSchema = settingsSchema
   .extend({
     editorPaths: settingsSchema.shape.editorPaths.partial(),
     portConflictPolicy: portConflictPolicySchema,
+    protectedPorts: settingsSchema.shape.protectedPorts.removeDefault(),
     customShells: z.array(customShellSchema).max(10)
   })
   .partial()

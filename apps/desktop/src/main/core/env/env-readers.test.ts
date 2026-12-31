@@ -29,4 +29,35 @@ describe('env readers on the real system', () => {
       runInLoginShell('/bin/sh', 'sleep 30', { PATH: '/usr/bin:/bin', HOME: '/tmp' }, 200)
     ).rejects.toThrow('did not finish within 200 ms')
   })
+
+  it.runIf(process.platform !== 'win32')(
+    'does not kill a shell when the termination guard rejects',
+    async () => {
+      let childPid: number | undefined
+      try {
+        await expect(
+          runInLoginShell(
+            '/bin/sh',
+            'sleep 30',
+            { PATH: '/usr/bin:/bin', HOME: '/tmp' },
+            100,
+            async (pid) => {
+              childPid = pid
+              throw new Error('受保护端口')
+            }
+          )
+        ).rejects.toThrow('受保护端口')
+        expect(childPid).toBeDefined()
+        expect(() => process.kill(childPid!, 0)).not.toThrow()
+      } finally {
+        if (childPid) {
+          try {
+            process.kill(-childPid, 'SIGKILL')
+          } catch (error) {
+            expect((error as NodeJS.ErrnoException).code).toBe('ESRCH')
+          }
+        }
+      }
+    }
+  )
 })

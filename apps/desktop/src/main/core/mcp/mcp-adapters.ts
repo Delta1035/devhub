@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { isDeepStrictEqual, promisify } from 'node:util'
 import { z } from 'zod'
-import { mcpServerSchema, type McpClient, type McpServer } from '@devhub/shared'
+import { DevhubError, mcpServerSchema, type McpClient, type McpServer } from '@devhub/shared'
 import { updateClaudeMcp } from './mcp-json'
 
 const exec = promisify(execFile)
@@ -39,9 +39,17 @@ export interface McpAdapter {
   ): Promise<unknown | null>
 }
 
+export type McpCommandRunner = (
+  file: string,
+  args: string[],
+  options: { env: NodeJS.ProcessEnv; cwd: string }
+) => Promise<{ stdout: string }>
+
 export function createMcpAdapter(
   homeDir: string,
-  resolveEnv: () => Promise<NodeJS.ProcessEnv> = async () => process.env
+  resolveEnv: () => Promise<NodeJS.ProcessEnv> = async () => process.env,
+  runCommand: McpCommandRunner = (file, args, options) =>
+    exec(file, args, { ...options, timeout: 20000, maxBuffer: 4 * 1024 * 1024, windowsHide: true })
 ): McpAdapter {
   const paths = {
     claude: join(homeDir, '.claude.json'),
@@ -85,16 +93,11 @@ export function createMcpAdapter(
       const command = process.platform === 'win32' ? 'cmd.exe' : 'codex'
       const params =
         process.platform === 'win32' ? ['/d', '/s', '/c', `codex ${args.join(' ')}`] : args
-      const result = await exec(command, params, {
-        env,
-        cwd: dir,
-        timeout: 20000,
-        maxBuffer: 4 * 1024 * 1024,
-        windowsHide: true
-      })
+      const result = await runCommand(command, params, { env, cwd: dir })
       return result.stdout
-    } catch {
-      throw new Error('MCP_CODEX_CLI_FAILED')
+    } catch (error) {
+      if (error instanceof DevhubError) throw error
+      throw new Error('MCP_CODEX_CLI_FAILED', { cause: error })
     }
   }
   async function codexList(dir: string): Promise<Record<string, ClientEntry>> {

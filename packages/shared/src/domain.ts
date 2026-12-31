@@ -5,7 +5,7 @@ import { healthPathSchema } from './health'
 export const scriptSourceSchema = z.enum(['npm', 'maven', 'gradle', 'custom', 'go', 'python'])
 export type ScriptSource = z.infer<typeof scriptSourceSchema>
 
-/** Whether starting a script may stop processes that already listen on its ports. */
+/** Whether starting a script may stop this instance's managed runs that hold its ports. */
 export const portConflictPolicySchema = z.enum(['error', 'terminate'])
 export type PortConflictPolicy = z.infer<typeof portConflictPolicySchema>
 

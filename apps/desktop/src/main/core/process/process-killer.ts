@@ -12,7 +12,7 @@ import type { PtyProcess } from './pty'
  *   whole session, because an interactive shell puts each job in a group of its own.
  */
 export interface ProcessKiller {
-  interrupt(pty: PtyProcess): void
+  interrupt(pty: PtyProcess): void | Promise<void>
   /**
    * Ends an interactive shell, as closing a terminal window does. Linux: SIGHUP (the shell
    * passes it on to its jobs). Windows has no hang-up signal and Ctrl+C does not end a
@@ -36,6 +36,7 @@ export interface ProcessKillerDeps {
   /** Pids whose session id is `sessionId` (Linux, from /proc). */
   listSession?: (sessionId: number) => Promise<number[]>
   delay?: (ms: number) => Promise<void>
+  beforeSignal?: (sessionId: number) => Promise<void>
 }
 
 /** How long leftovers may take to end on SIGTERM before they are killed. */
@@ -48,10 +49,12 @@ export function createProcessKiller({
   execFile: exec = (file, args) => execFileAsync(file, args, { windowsHide: true }),
   kill = (pid, signal) => process.kill(pid, signal),
   listSession = listSessionFromProc,
-  delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  beforeSignal = async () => undefined
 }: ProcessKillerDeps): ProcessKiller {
   /** Sends a signal, ignoring targets that are already gone. */
-  const signal = (target: number, name: NodeJS.Signals): void => {
+  const signal = async (target: number, name: NodeJS.Signals, sessionId: number): Promise<void> => {
+    await beforeSignal(sessionId)
     try {
       kill(target, name)
     } catch (error) {
@@ -61,6 +64,7 @@ export function createProcessKiller({
 
   if (platform === 'win32') {
     const forceKill = async (pid: number): Promise<void> => {
+      await beforeSignal(pid)
       try {
         await exec('taskkill', ['/PID', String(pid), '/T', '/F'])
       } catch {
@@ -69,7 +73,10 @@ export function createProcessKiller({
       }
     }
     return {
-      interrupt: (pty) => pty.write('\x03'),
+      interrupt: async (pty) => {
+        await beforeSignal(pty.pid)
+        pty.write('\x03')
+      },
       hangup: (pty) => forceKill(pty.pid),
       forceKill,
       sweep: async () => undefined
@@ -77,20 +84,23 @@ export function createProcessKiller({
   }
 
   return {
-    interrupt: (pty) => signal(-pty.pid, 'SIGTERM'),
+    interrupt: (pty) => signal(-pty.pid, 'SIGTERM', pty.pid),
     async hangup(pty) {
-      signal(-pty.pid, 'SIGHUP')
+      await signal(-pty.pid, 'SIGHUP', pty.pid)
     },
     async forceKill(pid) {
-      signal(-pid, 'SIGKILL')
-      for (const member of await listSession(pid).catch(() => [])) signal(member, 'SIGKILL')
+      await signal(-pid, 'SIGKILL', pid)
+      for (const member of await listSession(pid).catch(() => []))
+        await signal(member, 'SIGKILL', pid)
     },
     async sweep(pid) {
-      signal(-pid, 'SIGTERM')
-      for (const member of await listSession(pid).catch(() => [])) signal(member, 'SIGTERM')
+      await signal(-pid, 'SIGTERM', pid)
+      for (const member of await listSession(pid).catch(() => []))
+        await signal(member, 'SIGTERM', pid)
       await delay(sweepGraceMs)
-      signal(-pid, 'SIGKILL')
-      for (const member of await listSession(pid).catch(() => [])) signal(member, 'SIGKILL')
+      await signal(-pid, 'SIGKILL', pid)
+      for (const member of await listSession(pid).catch(() => []))
+        await signal(member, 'SIGKILL', pid)
     }
   }
 }

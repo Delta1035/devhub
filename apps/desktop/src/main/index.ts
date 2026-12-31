@@ -21,15 +21,14 @@ let core: DevhubCore | null = null
 // From settings; read synchronously when the window closes.
 let closeAction: 'tray' | 'quit' = 'tray'
 let disposed = false
-
-// Upper bound for stopping managed processes on quit; a stuck process must not block exit.
+let quitPending = false
 const disposeTimeoutMs = 10_000
 
 function showMainWindow(): void {
   // A second launch can arrive after the lock is acquired but before Electron is ready.
   // The normal ready path below will show the initial window for that early request.
   if (!app.isReady()) return
-  if (!mainWindow) {
+  if (!mainWindow || mainWindow.isDestroyed()) {
     mainWindow = createMainWindow(() => !isQuitting && closeAction === 'tray')
     return
   }
@@ -114,8 +113,8 @@ if (singleInstance.status !== 'primary') {
     registerIpcHandlers(core)
     registerUpdater(async () => {
       if (!core) return
-      disposed = true
       await core.dispose('update')
+      disposed = true
     })
     registerWindowControls()
     core.getSettings().then(
@@ -131,23 +130,51 @@ if (singleInstance.status !== 'primary') {
   })
 
   app.on('before-quit', (event) => {
-    isQuitting = true
-    disposeDiagnostics()
     if (!core || disposed) {
+      disposeDiagnostics()
       tray?.destroy()
       return
     }
-    // Stop managed process trees first, then quit for real.
     event.preventDefault()
-    disposed = true
-    const timeout = new Promise((resolve) => setTimeout(resolve, disposeTimeoutMs))
-    void Promise.race([core.dispose('quit'), timeout])
-      .catch((error: unknown) => console.error('[quit] failed to stop runs', error))
-      // Not directly: with nothing to stop, dispose settles in the microtasks Node drains as
-      // this handler returns. On SIGTERM Electron calls Quit() with no JS on the stack, so a
-      // nested quit would run inside it and be overwritten by this prevented one, leaving
-      // DevHub running with every window closed (#39).
-      .finally(() => setImmediate(() => app.quit()))
+    if (quitPending) return
+    quitPending = true
+    isQuitting = true
+    const timeout = setTimeout(() => {
+      void core
+        ?.canForceQuit()
+        .then((safe) => {
+          if (!safe || !quitPending || disposed) return
+          console.warn('[quit] stopping runs timed out; no protected ports configured')
+          disposed = true
+          setImmediate(() => app.quit())
+        })
+        .catch((error: unknown) => console.error('[quit] could not verify protection:', error))
+    }, disposeTimeoutMs)
+    void core.dispose('quit').then(
+      () => {
+        clearTimeout(timeout)
+        disposed = true
+        setImmediate(() => app.quit())
+      },
+      (error: unknown) => {
+        clearTimeout(timeout)
+        if (disposed) return
+        quitPending = false
+        isQuitting = false
+        console.error('[quit] failed to stop runs', error)
+        showMainWindow()
+        void dialog
+          .showMessageBox({
+            type: 'warning',
+            title: '无法退出 DevHub',
+            message: '受保护的端口或停止错误阻止了退出。',
+            detail: error instanceof Error ? error.message : String(error)
+          })
+          .catch((dialogError: unknown) =>
+            console.error('[quit] could not show error:', dialogError)
+          )
+      }
+    )
   })
 
   // With "keep in tray" the window only hides, so this fires only for "quit on close".

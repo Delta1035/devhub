@@ -39,6 +39,11 @@ function harness(platform: 'linux' | 'win32', initial: PortProcess[] = [root, ch
 }
 
 describe('Linux external process trees', () => {
+  it('refuses a process tree containing a protected system service', async () => {
+    const state = harness('linux', [root, { ...child, name: 'sshd' }])
+    await expect(state.make()([root])).rejects.toThrow('受保护进程')
+    expect(state.kill).not.toHaveBeenCalled()
+  })
   it('stops descendants before roots using positive PIDs and TERM only when they exit', async () => {
     const state = harness('linux')
     state.kill.mockImplementation((pid) => state.remove(pid))

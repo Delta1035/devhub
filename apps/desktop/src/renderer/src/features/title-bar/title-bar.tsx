@@ -82,6 +82,11 @@ export function TitleBar({
         <h1 className="font-heading text-[13px] font-semibold tracking-tight text-foreground">
           DevHub
         </h1>
+        {import.meta.env.DEV && shell && (
+          <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap text-amber-600 dark:text-amber-400">
+            开发环境
+          </span>
+        )}
         {appInfo && (
           <span className="font-mono text-[10px] text-muted-foreground/80">v{appInfo.version}</span>
         )}

@@ -34,6 +34,7 @@ export interface SessionRecovery {
   handle(event: DevhubEvent): void
   /** Freezes and persists the active tasks snapshot right before shutdown stops them. */
   freeze(reason: 'quit' | 'update'): Promise<void>
+  thaw(): Promise<void>
   /** Validated tasks from the previous session eligible for restoration, or null if none. */
   getPrompt(): Promise<SessionRecoveryState | null>
   /** Re-runs selected items (stopping crash orphans first when present) and clears the prompt. */
@@ -172,12 +173,12 @@ export function createSessionRecovery(deps: SessionRecoveryDeps): SessionRecover
 
   return {
     handle(event) {
-      if (frozen) return
       if (event.type === 'group-updated') {
         groupStates.set(event.state.groupId, event.state)
       } else if (event.type !== 'run-updated' && event.type !== 'run-removed') {
         return
       }
+      if (frozen) return
       // Once the current session tracks its own runs, it supersedes any stale file on disk;
       // until then, keep any unacted crash snapshot untouched while current runs are empty.
       const snapshot = buildSnapshot('crash')
@@ -196,6 +197,14 @@ export function createSessionRecovery(deps: SessionRecoveryDeps): SessionRecover
         await persistSnapshot(
           await buildSnapshotWithCwds(reason === 'update' ? 'update' : 'restart', true)
         )
+      })
+    },
+
+    async thaw() {
+      await enqueue(async () => {
+        if (!frozen) return
+        frozen = false
+        await persistSnapshot(await buildSnapshotWithCwds('crash', false))
       })
     },
 

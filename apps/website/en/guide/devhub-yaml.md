@@ -27,7 +27,7 @@ Custom scripts are listed first. Changes apply on refresh or when the window reg
 | `port`               | no       | Port the script listens on. Used to warn about port conflicts and for health checks.                               |
 | `ports`              | no       | Several ports, e.g. `[8081, 8082]`. Use either `port` or `ports`.                                                  |
 | `health`             | no       | An HTTP path string or a probe object (`ports` / `http` / `output` / `alive`). See below.                          |
-| `portConflictPolicy` | no       | What to do on a port conflict: `error` (report it, the default) or `terminate` (stop the holder first). See below. |
+| `portConflictPolicy` | no       | What to do on a port conflict: `error` (report it, the default) or `terminate` (stop the managed task). See below. |
 
 Script names are up to 60 characters. Unknown keys are reported as errors rather than ignored, so a typo such as `comand` does not silently do nothing.
 
@@ -49,7 +49,7 @@ When neither `port` nor `ports` is given, DevHub infers ports from the command (
 
 ## Port conflicts
 
-The default is `error`: report the conflict and do not start. In **Settings → Process → Port conflicts** you can choose to stop the holder before starting, or set `portConflictPolicy: terminate` on one script only:
+The default is `error`: report the conflict and do not start. In **Settings → Process → Port conflicts** you can choose to stop the task managed by this DevHub instance before starting, or set `portConflictPolicy: terminate` on one script only:
 
 ```yaml
 scripts:
@@ -59,7 +59,11 @@ scripts:
     portConflictPolicy: terminate
 ```
 
-A script's `error` / `terminate` overrides the global setting, for both single and batch starts. Automatic release applies only to ports explicitly declared with `port` / `ports` in `.devhub.yaml`; inferred ports still only report conflicts, so a tool's default port cannot stop an unrelated service. DevHub first stops managed services normally, then terminates external holders and their process trees, and waits for the ports to be free before starting. If a holder cannot be identified or stopped, startup fails with a reason.
+A script's `error` / `terminate` overrides the global setting, for both single and batch starts. Automatic handling applies only to ports explicitly declared with `port` / `ports` in `.devhub.yaml`; inferred ports still only report conflicts. DevHub stops only the task and process tree managed by this instance and waits for the port to be free. It reports conflicts from other instances, external processes, or unidentified holders without stopping them.
+
+The desktop **Port Usage** view lists listening ports associated with registered project scripts. You can select one or more identifiable listener processes and confirm termination of those processes and their trees; tasks managed by this instance use the normal stop flow. Some processes may be hidden by system permissions, so check the port result after stopping. Protected processes and processes without sufficient permissions cannot be stopped.
+
+Add a port under **Protected Ports** to protect both TCP and UDP on that local port; the setting persists across restarts. DevHub checks process trees before manual termination, task stop or restart, automatic takeover, and orphan cleanup. It refuses when the target tree uses a protected port or ownership cannot be verified. If quitting or updating would stop a protected task, remove the protection first. Windows conservatively refuses when shared socket ownership cannot be verified. Protection does not prevent a process from exiting on its own or intercept commands entered directly in a terminal.
 
 ## Health checks
 

@@ -2,6 +2,19 @@ import { describe, expect, it } from 'vitest'
 import { defaultSettings, settingsPatchSchema, settingsSchema } from './settings'
 
 describe('settingsSchema', () => {
+  it('validates protected ports and preserves old settings', () => {
+    const old = Object.fromEntries(
+      Object.entries(defaultSettings).filter(([key]) => key !== 'protectedPorts')
+    )
+    expect(settingsSchema.parse(old).protectedPorts).toEqual([])
+    expect(settingsPatchSchema.parse({ protectedPorts: [5432, 8080] }).protectedPorts).toEqual([
+      5432, 8080
+    ])
+    for (const ports of [[0], [65536], [1.5], [8080, 8080]]) {
+      expect(settingsPatchSchema.safeParse({ protectedPorts: ports }).success).toBe(false)
+    }
+    expect(settingsPatchSchema.parse({ stopGraceSeconds: 10 })).not.toHaveProperty('protectedPorts')
+  })
   it('accepts the defaults', () => {
     expect(settingsSchema.parse(defaultSettings)).toEqual(defaultSettings)
   })

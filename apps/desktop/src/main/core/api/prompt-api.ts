@@ -178,6 +178,7 @@ async function safePromptOperation<T>(operation: () => Promise<T>): Promise<T> {
     return await operation()
   } catch (error) {
     if (error instanceof PromptDocumentError) throw error
+    if (error instanceof DevhubError && error.code === 'PORT_RELEASE_FAILED') throw error
     if (error instanceof DevhubError && error.code === 'REPOSITORY_CREDENTIAL_UNAVAILABLE') {
       throw new DevhubError(
         'REPOSITORY_CREDENTIAL_UNAVAILABLE',

@@ -1,12 +1,13 @@
 import { homedir } from 'node:os'
 import { DevhubError, type DevhubApi } from '@devhub/shared'
 import { createMcpService } from '../mcp/mcp-service'
-import { createMcpAdapter } from '../mcp/mcp-adapters'
+import { createMcpAdapter, type McpCommandRunner } from '../mcp/mcp-adapters'
 
 export function createMcpApi(
   dataDir: string,
   homeDir = homedir(),
-  resolveEnv?: () => Promise<NodeJS.ProcessEnv>
+  resolveEnv?: () => Promise<NodeJS.ProcessEnv>,
+  runCommand?: McpCommandRunner
 ): Pick<
   DevhubApi,
   | 'listMcpServers'
@@ -16,7 +17,11 @@ export function createMcpApi(
   | 'setMcpServerEnabled'
   | 'releaseMcpServer'
 > {
-  const service = createMcpService(dataDir, homeDir, createMcpAdapter(homeDir, resolveEnv))
+  const service = createMcpService(
+    dataDir,
+    homeDir,
+    createMcpAdapter(homeDir, resolveEnv, runCommand)
+  )
   return {
     listMcpServers: () => safe(() => service.list()),
     saveMcpServer: (server, expected) => safe(() => service.save(server, expected)),
@@ -32,6 +37,7 @@ async function safe<T>(operation: () => Promise<T>): Promise<T> {
   try {
     return await operation()
   } catch (error) {
+    if (error instanceof DevhubError) throw error
     const code = error instanceof Error ? error.message : ''
     const messages: Record<string, string> = {
       MCP_CONFIG_UNSAFE: '客户端配置不是安全的普通文件，未进行修改',

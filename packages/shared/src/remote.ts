@@ -13,6 +13,9 @@ export type RemoteAccess = 'read' | 'control' | 'terminal' | 'local'
 /** Every method must be classified: a new method without an entry fails to compile. */
 export const remoteAccess = {
   getAppInfo: 'read',
+  listListeningPorts: 'local',
+  releaseListeningPort: 'local',
+  stopPortProcesses: 'local',
   listProjects: 'read',
   addProject: 'local',
   setProjectPinned: 'control',

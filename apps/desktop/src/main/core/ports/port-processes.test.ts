@@ -90,8 +90,8 @@ describe('createPortProcessesReader on Linux', () => {
     })
     const read = createPortProcessesReader({ platform: 'linux', readFile, readdir })
     await expect(read()).resolves.toEqual([
-      { pid: 900, parentPid: 100, identity: 'boot-id:901' },
-      { pid: 100, parentPid: 0, identity: 'boot-id:101' }
+      { pid: 900, parentPid: 100, identity: 'boot-id:901', name: 'worker (child)' },
+      { pid: 100, parentPid: 0, identity: 'boot-id:101', name: 'worker (child)' }
     ])
     expect(readFile).toHaveBeenCalledTimes(7)
   })
@@ -145,7 +145,8 @@ describe('parsePortProcessStat', () => {
     expect(parsePortProcessStat(processStat(42, 100, '987654321'), 'boot')).toEqual({
       pid: 42,
       parentPid: 100,
-      identity: 'boot:987654321'
+      identity: 'boot:987654321',
+      name: 'worker (child)'
     })
   })
 

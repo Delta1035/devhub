@@ -17,9 +17,9 @@ const pollMs = 100
  */
 export function answerBatchPrompt(
   snapshot: () => RunOutputSnapshot,
-  write: (data: string) => void
+  write: (data: string) => void,
+  from = snapshot().end
 ): () => void {
-  const from = snapshot().end
   const timer = setInterval(() => {
     const { data, end } = snapshot()
     const fresh = data.slice(Math.max(0, data.length - (end - from)))
