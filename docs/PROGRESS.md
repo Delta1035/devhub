@@ -141,7 +141,7 @@ M6 多平台仓库管理器：
 - #188 已完成（PR #195）：自动更新错误区分检查/下载/安装阶段（`UpdateStatus.phase`），UI 按阶段显示「检查失败 / 下载失败 / 安装失败」并支持安装失败后直接重试与 Linux deb 手动 `sudo dpkg -i` 命令提示；接入 `autoUpdater.logger` 保留真实 `pkexec` stderr 并附加到错误摘要。
 - #60 第一/二步已完成（待 Linux 长时间运行观测）：主进程接入 `crashReporter.start({ uploadToServer: false })`、零依赖轮转文件日志（`userData/logs/main.log`，5MB × 5，`console.*` 同步落盘）、`uncaughtException`/`unhandledRejection`、`render-process-gone`（防循环自动 reload）/`child-process-gone`、启动前异常退出与最新 minidump 检测，以及每 5 分钟内存与核心资源（运行数/pty/监听器/SSE）采样。
 - #219 已完成：运行历史页把「脚本 chips」「状态统计 + 排序说明」「最近 7 天」三行筛选合并成一行工具栏（脚本改下拉、状态用分段控件、排序与保留策略改为图标 + `title`），header 右侧「导出日志」「清空历史」同样只留图标；状态判定与日志导出流程从组件抽为 `features/runs/run-record-status.ts` / `run-history-export.ts` 纯模块并与运行详情面板共用，`ToggleSwitch` 修正圆球几何（轨道内边距对称、两态贴边）并改用语义 token。`pnpm check` 与 `pnpm e2e`（86 通过 / 3 跳过）通过。
-- #220 已实现，待验收（Windows 实机 toast 与 Ubuntu 未人工确认）：端口冲突默认「报告冲突」——项目设置「端口与健康检查」不再用假的本地 state，改绑真实 `settings.portConflictPolicy`（与设置页同一项，远程客户端只读），并消费 `settings-updated` 同步缓存；core 新增 `run-blocked` 事件（`run-manager` 两个抛错点 + `reportPortConflict` 复核上报），主进程据此发系统原生通知（点击聚焦窗口、15 秒去重、无通知服务时降级），应用内通知中心同步保留（ADR 0040）。`pnpm e2e` 87 通过 / 3 跳过，含 `ports.spec.ts` 新增的通知中心断言。
+- #220 已完成（PR #226、#228；Windows 实机验收通过——占用端口时 Dialog、原生 toast 与 Bell 各一次，点击通知聚焦窗口；Ubuntu 桌面的原生气泡与无 daemon 降级未实测）：端口冲突默认「报告冲突」——项目设置「端口与健康检查」不再用假的本地 state，改绑真实 `settings.portConflictPolicy`（与设置页同一项，远程客户端只读），并消费 `settings-updated` 同步缓存；core 新增 `run-blocked` 事件（`run-manager` 两个抛错点 + `reportPortConflict` 复核上报），主进程据此发系统原生通知（点击聚焦窗口、15 秒去重、无通知服务时降级），应用内通知中心同步保留（ADR 0040）。`pnpm e2e` 87 通过 / 3 跳过，含 `ports.spec.ts` 新增的通知中心断言。
 
 桌面 MVP 发布：
 
