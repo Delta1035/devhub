@@ -8,6 +8,7 @@ interface GroupProgressBarProps {
   stepStates: GroupStepState[]
   durationText?: string | null
   statusHint?: string | null
+  className?: string
 }
 
 export function GroupProgressBar({
@@ -16,10 +17,16 @@ export function GroupProgressBar({
   totalCount,
   stepStates,
   durationText,
-  statusHint
+  statusHint,
+  className
 }: GroupProgressBarProps): React.JSX.Element {
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-card/30 px-4 py-2.5 text-xs md:px-6">
+    <div
+      className={cn(
+        'flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-card/30 px-4 py-2.5 text-xs md:px-6',
+        className
+      )}
+    >
       <span className="font-semibold text-foreground">
         {readyCount > 0
           ? `${completedCount} 个已完成 · ${readyCount} 个已就绪`

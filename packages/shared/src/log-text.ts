@@ -1,7 +1,4 @@
-import { stripAnsi } from '@devhub/shared'
-
-/** Long logs are slow to lay out in a single `Text`; the desktop keeps the full 512 KB. */
-const maxLength = 128 * 1024
+import { stripAnsi } from './text'
 
 /** Cursor position (CUP / HVP), e.g. `ESC[5;1H`. Windows ConPTY uses it in place of line breaks. */
 const cursorMove = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[Hf]`, 'g')
@@ -12,11 +9,14 @@ const cursorMove = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[Hf]`, 'g')
  * terminal would. A cursor move ends the current line and drops the blank lines it would jump
  * back over (ConPTY paints a blank screen first). Chunks may split anywhere, including between
  * `\r` and `\n` or inside an escape sequence, so unfinished pieces wait for the next chunk.
+ * Once the finished lines exceed `maxLength` characters, the oldest whole lines are dropped.
  */
 export class LogText {
   private done = ''
   private line = ''
   private pending = ''
+
+  constructor(private readonly maxLength = Number.POSITIVE_INFINITY) {}
 
   get text(): string {
     return this.done + this.line
@@ -34,8 +34,8 @@ export class LogText {
       last = match.index + match[0].length
     }
     this.write(ready.slice(last))
-    if (this.done.length > maxLength) {
-      const start = this.done.indexOf('\n', this.done.length - maxLength)
+    if (this.done.length > this.maxLength) {
+      const start = this.done.indexOf('\n', this.done.length - this.maxLength)
       this.done = this.done.slice(start + 1)
     }
   }

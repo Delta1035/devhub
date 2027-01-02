@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Loader2, X as XIcon } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Loader2, X as XIcon } from 'lucide-react'
 import {
   describeCondition,
   formatDuration,
@@ -14,6 +14,7 @@ import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
 import { healthLabels } from '@renderer/features/runs/use-run-health'
 import { cn } from '@renderer/lib/utils'
+import { StepOutputView } from './step-output-view'
 
 interface GroupStepCardProps {
   step: GroupStep
@@ -33,6 +34,9 @@ interface GroupStepCardProps {
   readiness: RunHealth | undefined
   projectName: string
   now: number
+  /** Whether the condition, status and output of the step are shown. */
+  expanded: boolean
+  onToggle: () => void
   onOpenRun: (run: Run) => void
 }
 
@@ -46,6 +50,8 @@ export function GroupStepCard({
   readiness,
   projectName,
   now,
+  expanded,
+  onToggle,
   onOpenRun
 }: GroupStepCardProps): React.JSX.Element {
   const isSerial = executionMode === 'serial'
@@ -165,94 +171,115 @@ export function GroupStepCard({
           >
             {statusBadgeLabel}
           </Badge>
+
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label="步骤详情"
+            aria-expanded={expanded}
+            title={expanded ? '收起详情' : '展开详情'}
+            onClick={onToggle}
+            className="text-muted-foreground hover:text-foreground"
+          >
+            <ChevronDown
+              className={cn('size-3.5 transition-transform', expanded && 'rotate-180')}
+            />
+          </Button>
         </div>
 
-        {/* Condition row */}
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-[11px] font-medium text-muted-foreground">
-            {isSerial ? '等待' : '执行模式'}
-          </span>
-          {hasCompletionCondition ? (
-            <div className="flex items-center gap-1.5 rounded border border-border/80 bg-secondary/80 px-2 py-0.5 font-mono text-[11px] text-info">
-              <span>
-                {conditionLabel}：{conditionBadge.text}
+        {expanded && (
+          <>
+            {/* Condition row */}
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-[11px] font-medium text-muted-foreground">
+                {isSerial ? '等待' : '执行模式'}
               </span>
+              {hasCompletionCondition ? (
+                <div className="flex items-center gap-1.5 rounded border border-border/80 bg-secondary/80 px-2 py-0.5 font-mono text-[11px] text-info">
+                  <span>
+                    {conditionLabel}：{conditionBadge.text}
+                  </span>
+                </div>
+              ) : (
+                <span className="text-muted-foreground">并行启动，无等待条件</span>
+              )}
+
+              {/* Kept for E2E string matching */}
+              <span className="sr-only">
+                {hasCompletionCondition
+                  ? `${conditionLabel}条件：${describeCondition(step.continueWhen)}`
+                  : '并行启动，无等待条件'}
+              </span>
+
+              {hasCompletionCondition && conditionBadge.timeoutText && (
+                <span className="text-[11px] text-muted-foreground font-mono">
+                  {conditionBadge.timeoutText}
+                </span>
+              )}
             </div>
-          ) : (
-            <span className="text-muted-foreground">并行启动，无等待条件</span>
-          )}
 
-          {/* Kept for E2E string matching */}
-          <span className="sr-only">
-            {hasCompletionCondition
-              ? `${conditionLabel}条件：${describeCondition(step.continueWhen)}`
-              : '并行启动，无等待条件'}
-          </span>
-
-          {hasCompletionCondition && conditionBadge.timeoutText && (
-            <span className="text-[11px] text-muted-foreground font-mono">
-              {conditionBadge.timeoutText}
-            </span>
-          )}
-        </div>
-
-        {/* Status message or latest output row */}
-        {stepProgress?.message ? (
-          <p
-            className={cn(
-              'flex items-center gap-1.5 break-words rounded bg-background/50 px-2 py-1 text-xs',
-              state === 'failed'
-                ? 'text-destructive font-medium'
-                : 'text-muted-foreground font-mono'
-            )}
-          >
-            <ChevronRight className="size-3 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate">{stepProgress.message}</span>
-          </p>
-        ) : null}
-
-        {/* Card footer: process info, reuse label, view log button */}
-        <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
-          <span
-            title={readiness?.target ? `检查：${readiness.target}` : undefined}
-            className="inline-flex items-center gap-1.5 text-muted-foreground"
-          >
-            {readiness && (
-              <span
-                aria-hidden="true"
+            {/* Status message or latest output row */}
+            {stepProgress?.message ? (
+              <p
                 className={cn(
-                  'size-1.5 rounded-full',
-                  readiness.state === 'starting' && 'animate-pulse bg-warning',
-                  readiness.state === 'ready' && 'bg-success',
-                  readiness.state === 'unhealthy' && 'bg-destructive'
+                  'flex items-center gap-1.5 break-words rounded bg-background/50 px-2 py-1 text-xs',
+                  state === 'failed'
+                    ? 'text-destructive font-medium'
+                    : 'text-muted-foreground font-mono'
                 )}
-              />
-            )}
-            进程：{processLabel}
-          </span>
-          {stepProgress?.runId && (
-            <span className="text-muted-foreground">
-              {stepProgress.reused === undefined
-                ? '启动来源未记录'
-                : stepProgress.reused
-                  ? '复用已有运行'
-                  : '本次启动'}
-            </span>
-          )}
+              >
+                <ChevronRight className="size-3 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate">{stepProgress.message}</span>
+              </p>
+            ) : null}
 
-          {run ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="ml-auto h-6 gap-1 px-2 text-xs hover:bg-secondary hover:text-foreground"
-              onClick={() => onOpenRun(run)}
-            >
-              查看日志
-            </Button>
-          ) : stepProgress?.runId ? (
-            <span className="ml-auto text-muted-foreground">日志不可用</span>
-          ) : null}
-        </div>
+            {/* Full output of the step's run */}
+            {run && <StepOutputView runId={run.id} />}
+
+            {/* Card footer: process info, reuse label, view log button */}
+            <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
+              <span
+                title={readiness?.target ? `检查：${readiness.target}` : undefined}
+                className="inline-flex items-center gap-1.5 text-muted-foreground"
+              >
+                {readiness && (
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      'size-1.5 rounded-full',
+                      readiness.state === 'starting' && 'animate-pulse bg-warning',
+                      readiness.state === 'ready' && 'bg-success',
+                      readiness.state === 'unhealthy' && 'bg-destructive'
+                    )}
+                  />
+                )}
+                进程：{processLabel}
+              </span>
+              {stepProgress?.runId && (
+                <span className="text-muted-foreground">
+                  {stepProgress.reused === undefined
+                    ? '启动来源未记录'
+                    : stepProgress.reused
+                      ? '复用已有运行'
+                      : '本次启动'}
+                </span>
+              )}
+
+              {run ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="ml-auto h-6 gap-1 px-2 text-xs hover:bg-secondary hover:text-foreground"
+                  onClick={() => onOpenRun(run)}
+                >
+                  查看日志
+                </Button>
+              ) : stepProgress?.runId ? (
+                <span className="ml-auto text-muted-foreground">日志不可用</span>
+              ) : null}
+            </div>
+          </>
+        )}
       </div>
     </li>
   )
