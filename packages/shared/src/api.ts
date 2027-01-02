@@ -84,6 +84,11 @@ export interface DevhubApi {
   startScript(projectId: string, scriptId: string, options?: StartScriptOptions): Promise<Run>
   /** Ports the script needs that are already in use; empty when it can start. */
   checkScriptPorts(projectId: string, scriptId: string): Promise<PortConflict[]>
+  /**
+   * Reports a start the client refused in its own pre-flight, so the host re-checks the ports
+   * and notifies whoever owns the machine (`run-blocked`). Silent if the ports are free by then.
+   */
+  reportPortConflict(projectId: string, scriptId: string): Promise<void>
   /** Shells installed on this machine; the first one is the default. */
   listShells(): Promise<ShellInfo[]>
   /** Opens an interactive shell in the project directory (the default shell when omitted). */
@@ -235,6 +240,7 @@ export const devhubApiMethods = [
   'listScripts',
   'startScript',
   'checkScriptPorts',
+  'reportPortConflict',
   'listShells',
   'startShell',
   'stopRun',

@@ -180,6 +180,7 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 - `createDevhubCore` 返回 `DevhubCore`（`DevhubApi` + `dispose`）；主进程在 `before-quit` 中等待 `dispose()`（最多 10 秒）。
 - renderer 只传 id，命令由 core 重新扫描得到。
 - 端口冲突策略（#86）：`settings.portConflictPolicy` 默认为 `error`，`.devhub.yaml` 中脚本的同名字段可覆盖为 `error` / `terminate`。客户端的 shared 启动流程即时读取设置与脚本；明确声明端口的 `terminate` 交给 core 处理，`error` 保留占用详情提示。所有探测器为推断端口标记 `portsInferred: true`，即使配置 `terminate` 也回退到报告冲突，只有 YAML 显式 `port` / `ports` 可自动释放。RunManager 按脚本与端口排队，将尚未监听的受管运行也视为端口预留，避免并发启动穿透检查。自动接管先正常停止共享端口的受管服务，`ports/port-releaser.ts` 再核验实际监听者、停止受管进程或通过 `port-process-tree.ts` 结束外部进程树，确认全部端口释放后才 spawn。Linux 枚举 `/proc` 父子关系并用 SIGTERM → SIGKILL，Windows 用 CIM 读取身份并执行 `taskkill /T` → `/T /F`；结束前复核创建身份，保护自身、祖先和系统关键 PID，未知占用者、权限不足、身份变化或释放超时均报不可忽略的 `PORT_RELEASE_FAILED`。
+- 受阻启动的通知（ADR 0040）：冲突无论从哪条路径产生都由 core 发 `run-blocked`——`run-manager.ts` 的两个抛错点直接发射；客户端预检（`shared/start-script.ts`）先抛 `PortConflictError`，随后 fire-and-forget 调 `reportPortConflict`，core 用 `createPortGuard` 重新核验（端口已释放就静默）。主进程 `system-notifications.ts` 订阅该事件调用 Electron `Notification`（点击聚焦主窗口，`isSupported()` 为 false 时降级为仅应用内，同一 `projectId:scriptId` 15 秒内去重，每次冲突都发不按焦点过滤）；renderer 把同一事件写入通知中心（`useRunEventsSync`，不带 Toast）。文案统一出自 `shared/ports.ts` 的 `portConflictNotice`。
 
 ## 用编辑器打开项目（`core/editors/`）
 
@@ -191,7 +192,7 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 ## 事件推送（见 ADR 0004）
 
 - `DevhubEvents.subscribe` 独立于 `DevhubApi`：请求-响应走自动映射的 IPC，推送走 `devhubEventChannel`（主进程 `webContents.send` → preload → `@renderer/api` 的 `events`）。远程端改用 SSE（`GET /api/v1/events`，ADR 0022）。
-- 事件：`run-updated`、`run-removed`、`run-output`（带流偏移量）、`run-health`（就绪状态，ADR 0011）、`history-updated`（历史处理完成，ADR 0015）、`group-updated`（批量任务进度）、`settings-updated`、`projects-updated`（工作区同步改变了项目或扫描结果，ADR 0018）、`repositories-updated`（连接、同步缓存或本地绑定变化，ADR 0034）。
+- 事件：`run-updated`、`run-removed`、`run-output`（带流偏移量）、`run-health`（就绪状态，ADR 0011）、`history-updated`（历史处理完成，ADR 0015）、`group-updated`（批量任务进度）、`settings-updated`、`projects-updated`（工作区同步改变了项目或扫描结果，ADR 0018）、`repositories-updated`（连接、同步缓存或本地绑定变化，ADR 0034）、`run-blocked`（启动被端口占用挡住，ADR 0040）。
 - 设置分两处（ADR 0007）：影响 core 行为的存 `settings.json`；纯显示偏好（深色/浅色/跟随系统模式、终端字号等）存 renderer 的 localStorage（`lib/appearance.ts`、`terminal-prefs.ts`）。全局消息与通知总线（`lib/notifications.ts`）统一协调即时 Toast 浮层与顶栏 Bell 通知中心沉淀。组件只用语义 token（`bg-primary`，运行状态用 `success` / `warning` / `info`），不写死颜色。renderer 用事件直接更新 TanStack Query 缓存（`useRunEventsSync`，在 App 挂载一次）。
 - 终端：先订阅再取 `getRunOutput` 快照，用 shared 的 `OutputCursor` 去重拼接；core 中输出按 16 ms 合并后推送。
 - renderer 的 `terminal-sessions.ts` 为每个运行保留一个 xterm 实例（切换标签只移动 DOM 节点，关闭标签时释放）；只有可见终端使用 WebGL。快捷键在 `terminal-keys.ts`，外观偏好（主题、字号、渲染方式）在 `terminal-prefs.ts`。

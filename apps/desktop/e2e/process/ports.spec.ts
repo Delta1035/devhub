@@ -39,6 +39,11 @@ test('warns before starting a script whose port is taken, and can start it anywa
   const alert = page.getByRole('alert').filter({ hasText: '端口已被占用' })
   await expect(alert).toContainText(`端口 ${port} 已被`)
   await expect(alert).toContainText(`PID ${blocker.pid}`)
+  // The same conflict reaches the notification centre, and the OS through the main process
+  // (ADR 0040). A native toast cannot be asserted from Playwright, so the bell stands in for it.
+  await page.getByRole('button', { name: '通知', exact: true }).click()
+  await expect(page.getByText(`无法启动 dev：端口 ${port} 已被`)).toBeVisible()
+  await page.getByRole('button', { name: '通知', exact: true }).click()
   await expect(row.getByRole('button', { name: '停止 dev' })).toBeHidden()
   expect(hasExited(blocker)).toBe(false)
   expect(await httpBody(port)).toBe('original server')

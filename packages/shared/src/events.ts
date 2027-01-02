@@ -1,6 +1,7 @@
-import type { Run } from './domain'
+import type { PortConflict, Run } from './domain'
 import type { GroupRunState } from './groups'
 import type { RunHealth } from './health'
+import type { RunBlockedReason } from './ports'
 import type { Settings } from './settings'
 import type { Schedule } from './schedules'
 
@@ -22,6 +23,18 @@ export type DevhubEvent =
   | { type: 'schedules-updated'; schedule?: Schedule; removedId?: string }
   /** `health` is null once the run is no longer checked (stopping, exited, removed). */
   | { type: 'run-health'; runId: string; health: RunHealth | null }
+  /**
+   * A script start was refused because its ports are taken. Emitted on the host, whoever
+   * triggered the start, so the desktop can raise a system notification for it.
+   */
+  | {
+      type: 'run-blocked'
+      reason: RunBlockedReason
+      projectId: string
+      scriptId: string
+      scriptName: string
+      conflicts: PortConflict[]
+    }
   | { type: 'settings-updated'; settings: Settings }
   /** Projects or workspaces changed in the core (a rescan, a workspace edit); refetch both. */
   | { type: 'projects-updated' }
