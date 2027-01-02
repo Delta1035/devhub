@@ -39,6 +39,9 @@ test('warns before starting a script whose port is taken, and can start it anywa
   const alert = page.getByRole('dialog').filter({ hasText: '端口已被占用' })
   await expect(alert).toContainText(`端口 ${port} 已被`)
   await expect(alert).toContainText(`PID ${blocker.pid}`)
+  // The modal dialog hides the title bar from accessibility; dismiss it before opening the bell.
+  await alert.getByRole('button', { name: '关闭', exact: true }).click()
+  await expect(alert).toBeHidden()
   // The same conflict reaches the notification centre, and the OS through the main process
   // (ADR 0040). A native toast cannot be asserted from Playwright, so the bell stands in for it.
   await page.getByRole('button', { name: '通知', exact: true }).click()
@@ -48,6 +51,8 @@ test('warns before starting a script whose port is taken, and can start it anywa
   expect(hasExited(blocker)).toBe(false)
   expect(await httpBody(port)).toBe('original server')
 
+  await page.getByRole('button', { name: '运行 dev' }).click()
+  await expect(alert).toBeVisible()
   await alert.getByRole('button', { name: '仍然启动' }).click()
   await expect(alert).toBeHidden()
   await expect(row.getByRole('button', { name: '停止 dev' })).toBeVisible()
