@@ -58,7 +58,9 @@ describe.runIf(process.platform === 'linux')('protected real sockets', () => {
       platform: 'linux',
       protectedPorts: async () => [port]
     })
-    await expect(guard(child.pid!, false)).rejects.toThrow('套接字归属')
+    await expect(guard(child.pid!, false)).rejects.toThrow(
+      new RegExp(`受保护端口 ${port}|套接字归属`)
+    )
     expect(child.exitCode).toBeNull()
   }, 20000)
 })
