@@ -104,7 +104,7 @@ React UI ──> @renderer/api ──> DevhubApi (packages/shared)
 - 后续方案的骨架：当前 Android 客户端是 Capacitor（`apps/mobile-capacitor`，ADR 0027）；Expo 客户端恢复开发时在此基础上继续。
 - 只共享 `packages/shared`（契约、`createRemoteClient`、`OutputCursor`、`stripAnsi`），UI 是独立的 React Native 页面，不复用 renderer。
 - `src/api/`：`remote.ts` 用 `expo/fetch`（可流式读取响应体，SSE 依赖它）实现 shared 的 `FetchFn`；原生 `TextDecoder` 不一定支持流式解码，`utf8-chunks.ts` 把跨分块的多字节字符留到下一块再解码。连接地址的解析（`readConnectForm`，解析地址或整段 `remoteConnectUrl`，ADR 0023）在 shared 的 `connect-input.ts` 中，与 Capacitor 连接页共用。`connection-provider.tsx` 启动时读取 secure-store 中保存的连接并调用 `session()` 校验，Token 被拒（401）时清除并回到连接页；`events.onReady` 时让全部查询失效（断线期间的事件不会补发）。
-- 页面由 `Stack.Protected` 按连接状态切换（`connect` ↔ 其余页面）。事件同步（`run-updated` / `run-removed` / `projects-updated`）在根布局挂载一次；日志页先订阅再取快照，快照到达前暂存实时片段，用 `OutputCursor` 拼接，`LogText` 去掉 ANSI 并按 `\r` 改写当前行，最多保留 128 KB。
+- 页面由 `Stack.Protected` 按连接状态切换（`connect` ↔ 其余页面）。事件同步（`run-updated` / `run-removed` / `projects-updated`）在根布局挂载一次；日志页先订阅再取快照，快照到达前暂存实时片段，用 `OutputCursor` 拼接，`LogText`（`packages/shared/src/log-text.ts`）去掉 ANSI 并按 `\r` 改写当前行，手机端最多保留 128 KB。
 - 手机端不提供交互式终端和本机专属操作（`local` / `terminal` 级别的方法）。
 - ESLint：`apps/mobile` 禁止 import Electron 和 Node 内置模块；`src/api` 之外禁止直接 import `expo/fetch`、`expo-secure-store`。可测试逻辑放在不依赖 React Native 的 `.ts` 文件中，用 Vitest 测试，纳入 `pnpm check`。
 - `android/` 由 `expo prebuild` 生成，不提交；明文 http 由 `expo-build-properties` 的 `usesCleartextTraffic` 开启。
@@ -137,7 +137,7 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 
 | Group | 批量任务：跨项目的一次性/持续脚本列表，并行或串行（带完成/就绪条件）；存于 `groups.json` |
 | Run | 终端标签里的一个进程：`script`（识别出的脚本）或 `shell`（交互式终端）；状态、PID、退出码 |
-| `.devhub.yaml` | 项目内可选配置：自定义脚本（ADR 0008），由 `detectors/config-detector.ts` 读取 |
+| `.devhub.yaml` | 项目内可选配置：自定义脚本（ADR 0008）、项目级环境变量 `env` 与启动行为 `start`（ADR 0041），由 `detectors/config-detector.ts` 读取；项目设置通过 `core/projects/project-config-service.ts` 读写 |
 | RunHealth | 运行中脚本的就绪状态：starting / ready / unhealthy，与 Run 分开推送（ADR 0011） |
 | RunRecord | 脚本执行记录：running / finished / interrupted、时间、退出码、是否用户停止；存于 `run-history.json` |
 | RepositoryConnection | 一个远端平台账号/实例，不含令牌；能力矩阵描述平台支持范围 |
@@ -158,6 +158,8 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 - 不缓存：每次 `listScripts` 都读磁盘。
 - npm 包管理器按目录就近识别：每层优先 `packageManager`，其次 lockfile（pnpm / yarn / npm），最后 `pnpm-workspace.yaml`；当前目录缺失时最多查找 5 层父目录，检查含 `.git` 文件或目录的这一层后停止。仅继承包管理器，脚本仍来自当前子包并在子包目录执行；上级 package.json 损坏时返回探测警告。
 - Gradle / Maven 多模块探测见 ADR 0013：Gradle 静态 `include` 与 `projectDir = file("相对路径")` 由 `gradle-settings.ts` 解析，子项目启动命令用完整任务路径；多项目根应用用 `:bootRun` / `:run` 避免启动其他子项目。Maven 由 `maven-pom.ts` 读取静态 XML 模块、直接插件声明和已扫描的直接本地父模块插件继承（尊重 `inherited=false`），最多扫描 3 层；应用模块分别提供构建依赖和启动脚本，聚合 POM 不提供启动，根应用含模块时用 `-N`。命令都使用根 wrapper 并在根目录执行，端口来自应用模块；动态声明可用 `.devhub.yaml` 补充。
+
+- 项目配置的读写（ADR 0041）：`projects/project-config-service.ts` 提供 `readProjectConfig`（磁盘内容 + 解析结果或错误）、`validateProjectConfig`（只校验文本）、`writeProjectConfig`（校验通过才写盘，`.devhub.yaml` 或已存在的 `.devhub.yml`）与 `patchProjectConfig`（用 `yaml` 的 Document API 只改 `start` / `env`，保留注释与其余内容；文件无法解析时拒绝修改）。`ScriptService.find` 在每次启动前重新读取 `env` / `start`；文件无法读取时两者回退默认值，其他来源的脚本照常启动。
 
 ## 工作区（`core/workspaces/`，见 ADR 0018）
 
@@ -180,6 +182,9 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 - `createDevhubCore` 返回 `DevhubCore`（`DevhubApi` + `dispose`）；主进程在 `before-quit` 中等待 `dispose()`（最多 10 秒）。
 - renderer 只传 id，命令由 core 重新扫描得到。
 - 端口冲突策略（#86、#208）：`settings.portConflictPolicy` 默认为 `error`，`.devhub.yaml` 可覆盖为 `error` / `terminate`；推断端口仍只报告冲突。按用户要求，自动处理仅允许停止 DevHub 管理的运行，外部或未知监听者只报告，不再终止。RunManager 按脚本与端口排队，核验监听者后经正常运行停止流程处理受管进程，确认端口释放后才启动；身份变化、权限不足和释放失败均报告错误。
+- 受阻启动的通知（ADR 0040）：冲突无论从哪条路径产生都由 core 发 `run-blocked`——`run-manager.ts` 的两个抛错点直接发射；客户端预检（`shared/start-script.ts`）先抛 `PortConflictError`，随后 fire-and-forget 调 `reportPortConflict`，core 用 `createPortGuard` 重新核验（端口已释放就静默）。主进程 `system-notifications.ts` 订阅该事件调用 Electron `Notification`（点击聚焦主窗口，`isSupported()` 为 false 时降级为仅应用内，同一 `projectId:scriptId` 15 秒内去重，每次冲突都发不按焦点过滤）；renderer 把同一事件写入通知中心（`useRunEventsSync`，不带 Toast）。文案统一出自 `shared/ports.ts` 的 `portConflictNotice`。
+
+- 脚本环境与启动行为（ADR 0041）：`process/script-env.ts` 把启动环境、项目级 `env.values` 与脚本级 `env` 合成进程环境（`inherit: false` 时只保留启动必需的系统变量；Windows 变量名不区分大小写）。`start.checkPorts: false` 跳过端口检查与释放；`start.duplicate` 决定脚本已在运行时再次启动的结果：`error`（提示）、`restart`（先停止）、`reuse`（沿用）。两者的机器默认值是 `settings.checkPortsOnStart` / `settings.duplicateRunPolicy`（设置 → 进程），`start` 只记录本项目的覆盖，缺省字段跟随设置（ADR 0042）；唯一的解析点是 `ScriptService.find`，`RunManager` 与 `reportPortConflict` 只用解析结果，客户端预检（`shared/start-script.ts`）也用同一函数，关闭检查时不再发 `checkScriptPorts`。`patchProjectConfig` 里 `null` 表示删除覆盖，删空后整段 `start` 一并移除。
 
 ## 用编辑器打开项目（`core/editors/`）
 
@@ -191,7 +196,7 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 ## 事件推送（见 ADR 0004）
 
 - `DevhubEvents.subscribe` 独立于 `DevhubApi`：请求-响应走自动映射的 IPC，推送走 `devhubEventChannel`（主进程 `webContents.send` → preload → `@renderer/api` 的 `events`）。远程端改用 SSE（`GET /api/v1/events`，ADR 0022）。
-- 事件：`run-updated`、`run-removed`、`run-output`（带流偏移量）、`run-health`（就绪状态，ADR 0011）、`history-updated`（历史处理完成，ADR 0015）、`group-updated`（批量任务进度）、`settings-updated`、`projects-updated`（工作区同步改变了项目或扫描结果，ADR 0018）、`repositories-updated`（连接、同步缓存或本地绑定变化，ADR 0034）。
+- 事件：`run-updated`、`run-removed`、`run-output`（带流偏移量）、`run-health`（就绪状态，ADR 0011）、`history-updated`（历史处理完成，ADR 0015）、`group-updated`（批量任务进度）、`settings-updated`、`projects-updated`（工作区同步改变了项目或扫描结果，ADR 0018）、`repositories-updated`（连接、同步缓存或本地绑定变化，ADR 0034）、`run-blocked`（启动被端口占用挡住，ADR 0040）。
 - 设置分两处（ADR 0007）：影响 core 行为的存 `settings.json`；纯显示偏好（深色/浅色/跟随系统模式、终端字号等）存 renderer 的 localStorage（`lib/appearance.ts`、`terminal-prefs.ts`）。全局消息与通知总线（`lib/notifications.ts`）统一协调即时 Toast 浮层与顶栏 Bell 通知中心沉淀。组件只用语义 token（`bg-primary`，运行状态用 `success` / `warning` / `info`），不写死颜色。renderer 用事件直接更新 TanStack Query 缓存（`useRunEventsSync`，在 App 挂载一次）。
 - 终端：先订阅再取 `getRunOutput` 快照，用 shared 的 `OutputCursor` 去重拼接；core 中输出按 16 ms 合并后推送。
 - renderer 的 `terminal-sessions.ts` 为每个运行保留一个 xterm 实例（切换标签只移动 DOM 节点，关闭标签时释放）；只有可见终端使用 WebGL。快捷键在 `terminal-keys.ts`，外观偏好（主题、字号、渲染方式）在 `terminal-prefs.ts`。
@@ -201,7 +206,7 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 - 历史由 `core/history/run-history.ts` 串行保存，脚本启动确认前写入运行记录；恢复中断时保留未知结束时间和退出码。`history-log-store.ts` 原子保存每个 runId 的日志，`history-output.ts` 保留最近 512 KB UTF-8 输出。每秒检查点、退出时刷新；记录淘汰或清理时同步移除日志（ADR 0015）。
 - renderer 的运行历史弹层提供清空与查看日志；日志对话框以纯文本显示，旧记录没有日志时显示不可用。移除项目清理其历史，并忽略仍在运行的旧进程之后发来的历史事件；不改变原有进程生命周期。
 
-- `features/groups/group-detail.tsx` 展示任务运行详情（包含 `GroupProgressBar` 分段进度条、`GroupStepCard` 步骤时间线卡片与 `GroupOutputPanel` 嵌入式任务输出面板，纯逻辑与时间/条件格式化由 `packages/shared/src/group-format.ts` 提供），App 管理项目与任务选择；日志入口携带具体 `runId` 切换到项目终端。
+- `features/groups/group-detail.tsx` 展示任务运行详情（包含 `GroupProgressBar` 分段进度条、`GroupStepCard` 步骤时间线卡片与 `GroupOutputPanel` 嵌入式任务输出面板，纯逻辑与时间/条件格式化由 `packages/shared/src/group-format.ts` 提供），App 管理项目与任务选择；日志入口携带具体 `runId` 切换到项目终端。步骤卡片默认只显示项目、脚本、耗时与状态，等待条件、状态消息、进程信息和输出由「步骤详情」按钮展开；展开后 `StepOutput`（`features/groups/step-output.ts`）按 `OutputCursor` 拼接快照与实时片段，并用 shared 的 `LogText` 转成纯文本显示该步骤运行的输出（最多保留 512 KB）。
 - `GroupRunState` 可选保存执行配置快照与每步 `reused` 标志，随最近结果持久化。流程状态与实时 Run / RunHealth 独立，停止使用最近执行配置，兼容旧历史（ADR 0006 补充）。
 - 新建或编辑的批量步骤以 `executionKind` 区分 `oneShot` 与 `persistent`：前者等待退出码 0，后者等待输出、端口、HTTP 或延时就绪，并在就绪后继续监听 Run 退出事件。并行与串行都使用这套判定；旧步骤缺少类型时保持旧执行语义，编辑保存后写入明确类型。步骤分别使用 `completed` / `ready` / `stopped` / `failed`，包含持续步骤的启动流程使用批量状态 `ready`；持续任务异常退出后批量状态转为 `failed`。
 - 「正在运行的批量任务」由 shared 的 `activeGroups(states, runs)` 从最近执行状态与实时 Run 推导（执行中，或执行结束但步骤的 `runId` 仍未退出），不新增 API；renderer 经 `features/groups/use-active-groups.ts` 用于侧栏常驻条、「批量」标签、标题栏与脚本行徽标。
@@ -272,3 +277,8 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 - `core/ports/port-inventory.ts` 使用 Linux `ss` 或 Windows `Get-NetTCPConnection` 查询监听端口；`listening-port-service.ts` 将结果限制在已登记项目脚本声明或推断的端口，并通过 PID、进程树与启动身份识别受管任务。API 为 `local`，远程客户端不显示入口。
 - 手动操作接受一次性快照中由用户单独或批量选定的可识别监听进程；操作前重验监听状态、启动身份和受保护进程，确认窗口说明进程树、其他端口与其他实例的影响。当前实例受管任务走正常停止流程，外部进程使用进程树终止器；批量遇错后停止继续并逐项报告，最后复查所选端口。系统可能隐藏部分占用者，结果不会把已选进程结束等同于端口释放；未识别或无法核验的进程不能选择。未声明或未推断的端口无法提前关联任务。
 - 受保护端口保存在 `settings.json`，覆盖 TCP/UDP 的本地端口。`port-protection.ts` 在结束进程前核验进程树；Linux 对受管任务同时检查 PTY 会话，并将目标进程句柄与系统套接字 inode 交叉核对，跨网络命名空间或无法归属的套接字会保守拒绝。Windows 若受保护端口仍有活动套接字，因无法确认所有进程句柄而保守拒绝。设置写入与信号发送串行；停止、重启、批量、定时、残留清理及退出/更新均经保护检查，环境采集及 Git/MCP 后台命令的超时清理也使用受保护的停止流程。退出或更新被阻止时保留应用并允许解除保护后重试。
+
+## 项目设置与关联批量任务（renderer `features/projects/`，#221～#223）
+
+- 项目设置的每个分栏都绑定真实数据：编辑器、启动行为、环境变量通过 `use-project-config.ts` 读写 `.devhub.yaml`；「自定义脚本」输入时用 `validateProjectConfig` 实时校验，纯逻辑在 `config-editor-state.ts`；端口策略写全局设置；远程访问复用 `features/settings/use-remote` 的状态，不提供按项目的远程权限（访问按桌面端的令牌授权）。「自动滚动日志」是本机显示偏好，按项目存 localStorage，由 `TerminalSession` 在写入输出时保持视图位置。
+- 项目详情的「任务」标签与项目设置的「关联批量任务」共用 `ProjectGroupList`：可用的操作由纯函数 `project-group-actions.ts` 根据 `activeGroups` 与客户端权限得出（启动 / 停止 / 在任务中心打开）。

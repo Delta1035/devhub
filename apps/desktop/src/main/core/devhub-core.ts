@@ -6,6 +6,7 @@ import {
   emptyProjectsFile,
   projectsFileSchema
 } from './projects/project-service'
+import { createProjectConfigService } from './projects/project-config-service'
 import { createDefaultDetectors } from './detectors/detect-scripts'
 import { launchDetached } from './editors/editor-launch'
 import { readRegistryKey } from './env/env-readers'
@@ -61,6 +62,7 @@ import {
 import { withCustomShells } from './shells/custom-shells'
 import { createGroupApi } from './api/group-api'
 import { createLocalApi } from './api/local-api'
+import { createPortConflictApi } from './api/port-conflict-api'
 import { createRepositoryApi } from './api/repository-api'
 import { createRepositoryService } from './repositories/repository-service'
 import { createRepositoryStateStore } from './repositories/repository-store'
@@ -120,11 +122,6 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
     platform: env.platform
   })
 
-  const scripts = createScriptService({
-    projects,
-    detectors: createDefaultDetectors(env.platform)
-  })
-
   const events = createEventBus((error) => console.error('[core] event listener failed', error))
 
   const settings = createSettingsService({
@@ -139,6 +136,8 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
   const { protection, killer } = createPortProtectionSetup(env.platform, settings)
   const shellReader = createProtectedShellReader(killer)
   const commandRunner = createProtectedCommandRunner(killer)
+  const detectors = createDefaultDetectors(env.platform)
+  const scripts = createScriptService({ projects, detectors, settings })
   // Read synchronously at every stop; kept current by the settings events.
   let stopGraceMs = 5000
   const applySettings = (value: { stopGraceSeconds: number }): void => {
@@ -332,6 +331,7 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
   })
   const localApi = createLocalApi({
     projects,
+    projectConfig: createProjectConfigService({ projects }),
     workspaces,
     editors,
     systemTerminal,
@@ -356,13 +356,12 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
     ...createRepositoryApi(repositories),
     ...localApi,
     ...createGroupApi({ groupService, groupRunner, emit: (event) => events.emit(event) }),
-    async getAppInfo() {
-      return { version: env.version, platform: env.platform }
-    },
+    getAppInfo: async () => ({ version: env.version, platform: env.platform }),
     listScripts: (projectId) => scripts.list(projectId),
     startScript: (projectId, scriptId, options) => runs.start(projectId, scriptId, options),
     checkScriptPorts: async (projectId, scriptId) =>
       portConflicts((await scripts.find(projectId, scriptId)).script),
+    ...createPortConflictApi({ scripts, portConflicts, emit: (event) => events.emit(event) }),
     listShells: async () => (await shells.list()).map(({ id, name }) => ({ id, name })),
     startShell: (projectId, shellId) => runs.startShell(projectId, shellId),
     stopRun: (runId) => runs.stop(runId),

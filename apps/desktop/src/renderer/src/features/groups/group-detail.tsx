@@ -34,7 +34,9 @@ export function GroupDetail({
   const start = useStartGroup()
   const stop = useStopGroup()
   const [editing, setEditing] = useState(false)
+  const [expandedSteps, setExpandedSteps] = useState<readonly string[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [outputMaximized, setOutputMaximized] = useState(false)
   const running = state?.status === 'running'
   const completed =
     state?.steps.filter((step) => step.state === 'completed' || step.state === 'done').length ?? 0
@@ -84,7 +86,12 @@ export function GroupDetail({
       className="flex h-full min-h-0 flex-col overflow-hidden"
     >
       {/* Redesigned modern header aligned with prototype */}
-      <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-card/40 px-4 py-3 md:px-6 md:py-4">
+      <header
+        className={cn(
+          'flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-card/40 px-4 py-3 md:px-6 md:py-4',
+          outputMaximized && 'hidden'
+        )}
+      >
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="truncate font-heading text-base font-semibold text-foreground md:text-lg">
@@ -205,10 +212,16 @@ export function GroupDetail({
         stepStates={stepStates}
         durationText={groupDurationMs !== null ? formatDuration(groupDurationMs) : null}
         statusHint={presentation.progressHint}
+        className={outputMaximized ? 'hidden' : undefined}
       />
 
       {/* Main body scrollable area */}
-      <div className="relative min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 md:px-6">
+      <div
+        className={cn(
+          'relative min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 md:px-6',
+          outputMaximized && 'hidden'
+        )}
+      >
         {error && (
           <p
             role="alert"
@@ -217,10 +230,6 @@ export function GroupDetail({
             {error}
           </p>
         )}
-
-        <p className="text-xs text-muted-foreground/80">
-          停止全部会结束最近执行配置内所有活动脚本，包括复用的运行；使用同一运行的其他任务也会受影响。
-        </p>
 
         {state?.finishedAt && (
           <p className="text-xs text-muted-foreground">
@@ -292,6 +301,14 @@ export function GroupDetail({
                   readiness={readiness}
                   projectName={project?.name ?? '（已移除的项目）'}
                   now={now}
+                  expanded={expandedSteps.includes(step.id)}
+                  onToggle={() =>
+                    setExpandedSteps((current) =>
+                      current.includes(step.id)
+                        ? current.filter((id) => id !== step.id)
+                        : [...current, step.id]
+                    )
+                  }
                   onOpenRun={onOpenRun}
                 />
               )
@@ -301,7 +318,14 @@ export function GroupDetail({
       </div>
 
       {/* Bottom task output terminal panel */}
-      <GroupOutputPanel group={execution} state={state} projects={projects} runs={runs} />
+      <GroupOutputPanel
+        group={execution}
+        state={state}
+        projects={projects}
+        runs={runs}
+        maximized={outputMaximized}
+        onToggleMaximized={() => setOutputMaximized((value) => !value)}
+      />
 
       {editing && <GroupEditor group={group} onClose={() => setEditing(false)} />}
     </section>

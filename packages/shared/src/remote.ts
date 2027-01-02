@@ -20,6 +20,10 @@ export const remoteAccess = {
   addProject: 'local',
   setProjectPinned: 'control',
   removeProject: 'local',
+  readProjectConfig: 'read',
+  validateProjectConfig: 'read',
+  writeProjectConfig: 'local',
+  patchProjectConfig: 'local',
   listWorkspaces: 'read',
   addWorkspace: 'local',
   updateWorkspace: 'local',
@@ -28,6 +32,9 @@ export const remoteAccess = {
   listScripts: 'read',
   startScript: 'control',
   checkScriptPorts: 'read',
+  // Part of the start flow: a remote client that may start a script must also be able to report
+  // the conflict it hit, otherwise only the desktop would ever notify the machine's owner.
+  reportPortConflict: 'control',
   listShells: 'read',
   startShell: 'terminal',
   stopRun: 'control',

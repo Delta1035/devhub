@@ -106,7 +106,7 @@ test('protected ports block direct managed-task stop and can be removed for retr
   await expect(row.getByRole('button', { name: /结束进程 PID/ })).toBeDisabled()
   await page.getByRole('button', { name: '项目', exact: true }).click()
   await page.getByRole('button', { name: '停止 managed' }).click()
-  await expect(page.getByRole('alert')).toContainText(`受保护端口 ${port}`)
+  await expect(page.getByText(`受保护端口 ${port}`, { exact: false })).toBeVisible()
   expect(await fetch(`http://127.0.0.1:${port}`).then((r) => r.text())).toBe('ready')
   const run = (
     await page.evaluate(() => (window as unknown as DevhubWindow).devhub.listRuns())
@@ -241,7 +241,7 @@ test('automatic port takeover cannot stop a protected managed task', async ({
       port
     )
     await page.getByRole('button', { name: '运行 second' }).click()
-    await expect(page.getByRole('alert')).toContainText(`受保护端口 ${port}`)
+    await expect(page.getByText(`受保护端口 ${port}`, { exact: false })).toBeVisible()
     expect(await fetch(`http://127.0.0.1:${port}`).then((r) => r.text())).toBe('first')
   } finally {
     await page

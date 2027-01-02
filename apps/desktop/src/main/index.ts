@@ -1,6 +1,6 @@
 import { join } from 'path'
 import { app, BrowserWindow, crashReporter, dialog, Tray } from 'electron'
-import { electronApp, is, optimizer } from '@electron-toolkit/utils'
+import { is, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { createDevhubCore, type DevhubCore } from './core/devhub-core'
 import { detectPreviousAbnormalExit, registerProcessDiagnostics } from './diagnostics'
@@ -10,6 +10,7 @@ import { registerUpdater } from './updater'
 import { createMainWindow } from './window'
 import { registerWindowControls } from './window-controls'
 import { createTray } from './tray'
+import { subscribeSystemNotifications } from './system-notifications'
 import { acquireSingleInstanceLock } from './single-instance'
 import { createElectronCredentialVault } from './repository-token-vault'
 
@@ -86,7 +87,9 @@ if (singleInstance.status !== 'primary') {
   app.on('second-instance', showMainWindow)
 
   app.whenReady().then(() => {
-    electronApp.setAppUserModelId('com.devhub.desktop')
+    // Use the real appId on Windows even in dev: @electron-toolkit/utils swaps in process.execPath
+    // when !isPackaged, which has no Start Menu shortcut, so Windows silently drops toast notices.
+    if (process.platform === 'win32') app.setAppUserModelId('com.devhub.desktop')
     // Packaged builds use build/icon.icns; in dev the Dock would otherwise show Electron's icon.
     if (is.dev) app.dock?.setIcon(icon)
     app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
@@ -124,6 +127,8 @@ if (singleInstance.status !== 'primary') {
     core.subscribe((event) => {
       if (event.type === 'settings-updated') closeAction = event.settings.closeAction
     })
+    // Blocked starts are notified on the machine that runs them, from the core event (ADR 0040).
+    subscribeSystemNotifications(core.subscribe, showMainWindow)
 
     tray = createTray({ show: showMainWindow, quit: () => app.quit() })
     showMainWindow()

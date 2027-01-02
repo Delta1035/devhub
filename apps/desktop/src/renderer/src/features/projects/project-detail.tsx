@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { TriangleAlert, Workflow, X } from 'lucide-react'
+import { TriangleAlert, X } from 'lucide-react'
 import type { Project, ScriptSortOrder } from '@devhub/shared'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@renderer/components/ui/alert'
 import { Button } from '@renderer/components/ui/button'
@@ -13,6 +13,7 @@ import {
 import { useProjectScripts } from '@renderer/features/scripts/use-scripts'
 import { TerminalPanel } from '@renderer/features/terminal/terminal-panel'
 import { ProjectHeader } from './project-header'
+import { ProjectGroupList } from './project-settings-groups'
 import { ProjectHistoryTab } from './project-history-tab'
 import { ProjectSettingsTab } from './project-settings-tab'
 import { ProjectSubnav, type ProjectViewTab } from './project-subnav'
@@ -20,12 +21,18 @@ import { ProjectSubnav, type ProjectViewTab } from './project-subnav'
 export function ProjectDetail({
   project,
   initialRunId = null,
-  onTerminalViewChange
+  onTerminalViewChange,
+  onOpenBatch,
+  onOpenSettings
 }: {
   project: Project
   initialRunId?: string | null
   /** Lets a narrow workspace hide the project list while the terminal owns the screen. */
   onTerminalViewChange?: (active: boolean) => void
+  /** Switches to the batch workspace, selecting the group; null opens its list. */
+  onOpenBatch?: (groupId: string | null) => void
+  /** Opens the global settings page. */
+  onOpenSettings?: () => void
 }): React.JSX.Element {
   const scripts = useProjectScripts(project.id)
   const runs = (useRuns().data ?? []).filter((r) => r.projectId === project.id)
@@ -167,31 +174,9 @@ export function ProjectDetail({
               关联批量任务 ({projectBatchTasks.length})
             </h3>
             <p className="text-xs text-muted-foreground">
-              包含此项目脚本的批量任务。可在左侧底部「批量任务」中查看全局编排。
+              包含此项目脚本的批量任务，可直接启动或停止；编辑步骤请到任务中心。
             </p>
-            {projectBatchTasks.length === 0 ? (
-              <div className="flex flex-col items-center justify-center p-12 text-center rounded-lg border border-dashed border-border/80">
-                <Workflow className="size-8 text-muted-foreground/40 mb-2" />
-                <p className="text-xs text-muted-foreground">暂无包含此项目脚本的批量任务</p>
-              </div>
-            ) : (
-              <ul className="flex flex-col gap-2">
-                {projectBatchTasks.map((group) => (
-                  <li
-                    key={group.id}
-                    className="flex items-center justify-between rounded-lg border border-border/80 bg-card/60 p-3.5"
-                  >
-                    <div className="flex flex-col gap-1">
-                      <span className="text-sm font-semibold text-foreground">{group.name}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {group.steps.length} 个步骤 ·{' '}
-                        {group.mode === 'parallel' ? '并行启动' : '串行流水线'}
-                      </span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <ProjectGroupList project={project} onOpenBatch={onOpenBatch} />
           </div>
         </div>
       )}
@@ -199,7 +184,12 @@ export function ProjectDetail({
       {/* Tab 5: Settings View */}
       {currentTab === 'settings' && (
         <div className="min-h-0 flex-1">
-          <ProjectSettingsTab project={project} scripts={scriptItems} />
+          <ProjectSettingsTab
+            project={project}
+            scripts={scriptItems}
+            onOpenBatch={onOpenBatch}
+            onOpenSettings={onOpenSettings}
+          />
         </div>
       )}
     </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultSettings, settingsPatchSchema, settingsSchema } from './settings'
+import { defaultSettings, settingsPatchSchema, settingsSchema, startBehaviorOf } from './settings'
 
 describe('settingsSchema', () => {
   it('validates protected ports and preserves old settings', () => {
@@ -68,5 +68,39 @@ describe('custom shells in settings', () => {
   it('accepts a custom shell as the default shell, and rejects malformed ids', () => {
     expect(settingsPatchSchema.safeParse({ defaultShell: 'custom-wsl' }).success).toBe(true)
     expect(settingsPatchSchema.safeParse({ defaultShell: 'custom-../x' }).success).toBe(false)
+  })
+})
+
+describe('start behaviour in settings', () => {
+  it('loads settings files written before the start fields existed', () => {
+    const { checkPortsOnStart: _a, duplicateRunPolicy: _b, ...older } = defaultSettings
+    void _a
+    void _b
+    const loaded = settingsSchema.parse(older)
+    expect(loaded.checkPortsOnStart).toBe(true)
+    expect(loaded.duplicateRunPolicy).toBe('error')
+  })
+
+  it.each([
+    { checkPortsOnStart: 'yes' },
+    { duplicateRunPolicy: 'parallel' },
+    { duplicateRunPolicy: 'replace' }
+  ])('rejects %o', (patch) => {
+    expect(settingsSchema.safeParse({ ...defaultSettings, ...patch }).success).toBe(false)
+  })
+
+  it('does not add the start fields to a patch that does not mention them', () => {
+    expect(settingsPatchSchema.parse({ closeAction: 'quit' })).toEqual({ closeAction: 'quit' })
+  })
+
+  it('gives the core the behaviour the settings describe', () => {
+    expect(startBehaviorOf(defaultSettings)).toEqual({ checkPorts: true, duplicate: 'error' })
+    expect(
+      startBehaviorOf({
+        ...defaultSettings,
+        checkPortsOnStart: false,
+        duplicateRunPolicy: 'restart'
+      })
+    ).toEqual({ checkPorts: false, duplicate: 'restart' })
   })
 })

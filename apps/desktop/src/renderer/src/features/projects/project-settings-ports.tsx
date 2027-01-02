@@ -1,8 +1,9 @@
-import { useState } from 'react'
 import { Activity, ExternalLink, Globe, ShieldAlert, Sparkles } from 'lucide-react'
-import type { Project, Script } from '@devhub/shared'
+import type { PortConflictPolicy, Project, Script } from '@devhub/shared'
+import { access } from '@renderer/api'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
+import { useSettings, useUpdateSettings } from '@renderer/features/settings/use-settings'
 import { cn } from '@renderer/lib/utils'
 import { toast } from '@renderer/lib/toast'
 
@@ -11,11 +12,36 @@ interface ProjectSettingsPortsProps {
   scripts: Script[]
 }
 
+const policyCards: {
+  value: PortConflictPolicy
+  icon: React.JSX.Element
+  title: string
+  description: string
+}[] = [
+  {
+    value: 'error',
+    icon: <ShieldAlert className="size-4 text-warning" />,
+    title: '报告冲突（提示用户）',
+    description:
+      '启动前检测到端口占用就不启动，报告占用者并发送系统通知，由用户决定强行启动还是关闭占用程序。'
+  },
+  {
+    value: 'terminate',
+    icon: <Sparkles className="size-4 text-primary" />,
+    title: '停止 DevHub 任务 (terminate)',
+    description: '仅停止当前实例中占用端口的任务及其进程树；其他进程和推断端口只报告冲突。'
+  }
+]
+
 export function ProjectSettingsPorts({
   project,
   scripts
 }: ProjectSettingsPortsProps): React.JSX.Element {
-  const [conflictPolicy, setConflictPolicy] = useState<'terminate' | 'error'>('terminate')
+  const settings = useSettings()
+  const updateSettings = useUpdateSettings()
+
+  const conflictPolicy: PortConflictPolicy = settings.data?.portConflictPolicy ?? 'error'
+  const overriding = scripts.filter((script) => script.portConflictPolicy !== undefined)
 
   const portItems = scripts.flatMap((s) =>
     (s.ports ?? []).map((port) => ({
@@ -97,54 +123,92 @@ export function ProjectSettingsPorts({
 
       {/* Port Conflict Policy */}
       <section className="space-y-3">
-        <h4 className="font-heading text-sm font-semibold text-foreground">端口冲突处理策略</h4>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <button
-            type="button"
-            onClick={() => {
-              setConflictPolicy('terminate')
-              toast.success('已切换为：自动停止占用进程')
-            }}
-            className={cn(
-              'flex flex-col items-start gap-1.5 rounded-lg border p-3.5 text-left transition-colors',
-              conflictPolicy === 'terminate'
-                ? 'border-primary bg-primary/10'
-                : 'border-border bg-card/60 hover:bg-secondary/40'
-            )}
-          >
-            <div className="flex items-center gap-2">
-              <Sparkles className="size-4 text-primary" />
-              <span className="text-xs font-semibold text-foreground">
-                停止 DevHub 任务 (terminate)
-              </span>
-            </div>
-            <p className="text-[11px] text-muted-foreground leading-relaxed">
-              启动时仅停止当前实例中占用端口的任务及其进程树；其他进程需要手动处理。
+        <div className="flex items-center justify-between">
+          <div>
+            <h4 className="font-heading text-sm font-semibold text-foreground">端口冲突处理策略</h4>
+            <p className="text-xs text-muted-foreground">
+              全局默认值，与「设置 → 进程」是同一项；单个脚本可在{' '}
+              <code className="font-mono">.devhub.yaml</code> 里用{' '}
+              <code className="font-mono">portConflictPolicy</code> 覆盖。
             </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setConflictPolicy('error')
-              toast.success('已切换为：冲突时报错提示')
-            }}
-            className={cn(
-              'flex flex-col items-start gap-1.5 rounded-lg border p-3.5 text-left transition-colors',
-              conflictPolicy === 'error'
-                ? 'border-primary bg-primary/10'
-                : 'border-border bg-card/60 hover:bg-secondary/40'
-            )}
-          >
-            <div className="flex items-center gap-2">
-              <ShieldAlert className="size-4 text-warning" />
-              <span className="text-xs font-semibold text-foreground">报错并提示 (error)</span>
-            </div>
-            <p className="text-[11px] text-muted-foreground leading-relaxed">
-              启动前检测到端口占用时先弹出提示，交由用户手动决定如何处理。
-            </p>
-          </button>
+          </div>
+          <Badge variant="outline" className="text-xs">
+            {settings.isPending
+              ? '读取中…'
+              : conflictPolicy === 'error'
+                ? '报告冲突'
+                : '停止受管任务'}
+          </Badge>
         </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {policyCards.map((card) => {
+            const selected = conflictPolicy === card.value
+            const disabled = !access.manage || settings.isPending || updateSettings.isPending
+            return (
+              <button
+                key={card.value}
+                type="button"
+                aria-pressed={selected}
+                disabled={disabled}
+                onClick={() =>
+                  updateSettings.mutate(
+                    { portConflictPolicy: card.value },
+                    {
+                      onSuccess: () =>
+                        toast.success(
+                          card.value === 'error'
+                            ? '已切换为：冲突时报告并通知'
+                            : '已切换为：停止当前实例的占用任务'
+                        ),
+                      onError: () => toast.error('保存失败，端口策略未改变')
+                    }
+                  )
+                }
+                className={cn(
+                  'flex flex-col items-start gap-1.5 rounded-lg border p-3.5 text-left transition-colors',
+                  selected
+                    ? 'border-primary bg-primary/10'
+                    : 'border-border bg-card/60 hover:bg-secondary/40',
+                  disabled && 'cursor-not-allowed opacity-70 hover:bg-card/60'
+                )}
+              >
+                <div className="flex items-center gap-2">
+                  {card.icon}
+                  <span className="text-xs font-semibold text-foreground">{card.title}</span>
+                  {card.value === 'error' && (
+                    <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                      默认
+                    </Badge>
+                  )}
+                </div>
+                <p className="text-[11px] leading-relaxed text-muted-foreground">
+                  {card.description}
+                </p>
+              </button>
+            )
+          })}
+        </div>
+
+        {!access.manage && (
+          <p className="text-[11px] text-muted-foreground">
+            远程客户端只能查看：端口策略改变的是本机如何启动进程，请在桌面端修改。
+          </p>
+        )}
+
+        {overriding.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+            <span>脚本内覆盖：</span>
+            {overriding.map((script) => (
+              <span
+                key={script.id}
+                className="rounded border border-border bg-secondary/60 px-1.5 py-0.5 font-mono text-[10px] text-foreground"
+              >
+                {script.name} → {script.portConflictPolicy}
+              </span>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Health Check Section */}

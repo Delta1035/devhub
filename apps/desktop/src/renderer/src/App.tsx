@@ -12,6 +12,7 @@ import { RunningWorkspace } from '@renderer/features/runs/running-workspace'
 import { useRunEventsSync, useRuns } from '@renderer/features/runs/use-runs'
 import { ScheduleWorkspace } from '@renderer/features/schedules/schedule-workspace'
 import { useScheduleEventsSync } from '@renderer/features/schedules/use-schedules'
+import { useSettingsEventsSync } from '@renderer/features/settings/use-settings'
 import { Sheet, SheetContent, SheetTitle } from '@renderer/components/ui/sheet'
 import { Sidebar, type SidebarView } from '@renderer/features/sidebar/sidebar'
 import { SidebarSkeleton } from '@renderer/features/sidebar/sidebar-skeleton'
@@ -57,6 +58,7 @@ function App(): React.JSX.Element {
   useRunEventsSync()
   useGroupEventsSync()
   useScheduleEventsSync()
+  useSettingsEventsSync()
   useWorkspaceEventsSync()
   useWorkspaces()
   const { data: projects } = useProjects()
@@ -197,6 +199,8 @@ function App(): React.JSX.Element {
                 requestedRunId={requestedRunId}
                 onSelectProject={selectProject}
                 onOpenRun={openRun}
+                onOpenBatch={selectBatch}
+                onOpenSettings={openSettings}
               />
             ) : activeView === 'groups' ? (
               <BatchWorkspace

@@ -4,10 +4,12 @@ import type {
   EditorInfo,
   RemoteState,
   Settings,
+  SettingsPatch,
   SystemTerminalInfo,
   WorkspacePatch,
   WorkspaceView
 } from '@devhub/shared'
+import { defaultSettings } from '@devhub/shared'
 
 export async function mockGetAppInfo(): Promise<AppInfo> {
   return { version: '0.18.2', platform: 'win32' }
@@ -53,31 +55,32 @@ export async function mockRescanWorkspaces(): Promise<WorkspaceView[]> {
   return []
 }
 
-export async function mockGetSettings(): Promise<Settings> {
-  return {
-    defaultShell: null,
-    editorPaths: { vscode: null, idea: null },
-    stopGraceSeconds: 5,
-    portConflictPolicy: 'terminate',
-    protectedPorts: [],
-    closeAction: 'tray',
-    customShells: []
+/** Preview state: the real core persists settings, so unrelated fields must survive a patch. */
+let mockSettings: Settings = structuredClone(defaultSettings)
+
+export const mockPortApi = {
+  async listListeningPorts() {
+    return []
+  },
+  async releaseListeningPort() {
+    throw new Error('预览模式无法释放端口')
+  },
+  async stopPortProcesses() {
+    throw new Error('预览模式无法停止进程')
   }
 }
 
-export async function mockUpdateSettings(patch: Partial<Settings>): Promise<Settings> {
-  return {
-    defaultShell: patch.defaultShell !== undefined ? patch.defaultShell : null,
-    editorPaths: {
-      vscode: patch.editorPaths?.vscode !== undefined ? patch.editorPaths.vscode : null,
-      idea: patch.editorPaths?.idea !== undefined ? patch.editorPaths.idea : null
-    },
-    stopGraceSeconds: patch.stopGraceSeconds ?? 5,
-    portConflictPolicy: patch.portConflictPolicy ?? 'terminate',
-    protectedPorts: patch.protectedPorts ?? [],
-    closeAction: patch.closeAction ?? 'tray',
-    customShells: patch.customShells ?? []
+export async function mockGetSettings(): Promise<Settings> {
+  return mockSettings
+}
+
+export async function mockUpdateSettings(patch: SettingsPatch): Promise<Settings> {
+  mockSettings = {
+    ...mockSettings,
+    ...patch,
+    editorPaths: { ...mockSettings.editorPaths, ...patch.editorPaths }
   }
+  return mockSettings
 }
 
 export async function mockListEditors(): Promise<EditorInfo[]> {

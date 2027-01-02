@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Code2, Copy, FolderOpen, Pin, PinOff, Terminal, Trash2 } from 'lucide-react'
+import { Copy, FolderOpen, Pin, PinOff, Terminal, Trash2 } from 'lucide-react'
 import type { Project } from '@devhub/shared'
-import { api, shell } from '@renderer/api'
+import { access, api, shell } from '@renderer/api'
 import { Button } from '@renderer/components/ui/button'
+import { EditorButtons } from '@renderer/features/editors/editor-buttons'
 import {
   Dialog,
   DialogContent,
@@ -40,24 +41,15 @@ export function ProjectSettingsGeneral({
   }
 
   const handleOpenExplorer = (): void => {
-    if (shell?.openProjectFolder) {
-      void shell.openProjectFolder(project.id)
-    }
-    toast.info('已请求在文件资源管理器中打开项目')
-  }
-
-  const handleOpenEditor = (): void => {
-    api
-      .openInEditor(project.id, 'vscode')
-      .then(() => toast.success('已在 VS Code 中打开项目'))
-      .catch(() => toast.info('已尝试在默认编辑器中打开项目'))
+    if (!shell) return
+    shell.openProjectFolder(project.id).catch((error: Error) => toast.error(error.message))
   }
 
   const handleOpenTerminal = (): void => {
     api
       .openInSystemTerminal(project.id)
       .then(() => toast.success('已在外部终端打开项目'))
-      .catch(() => toast.info('已尝试在系统终端中打开项目'))
+      .catch((error: Error) => toast.error(error.message))
   }
 
   const handleTogglePin = (): void => {
@@ -113,15 +105,17 @@ export function ProjectSettingsGeneral({
                 <Copy className="size-3" />
                 复制路径
               </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleOpenExplorer}
-                className="h-7 gap-1 border-border bg-secondary/60 px-2 text-xs text-muted-foreground hover:text-foreground"
-              >
-                <FolderOpen className="size-3" />
-                打开目录
-              </Button>
+              {shell && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleOpenExplorer}
+                  className="h-7 gap-1 border-border bg-secondary/60 px-2 text-xs text-muted-foreground hover:text-foreground"
+                >
+                  <FolderOpen className="size-3" />
+                  打开目录
+                </Button>
+              )}
             </div>
           </div>
 
@@ -145,30 +139,39 @@ export function ProjectSettingsGeneral({
       <section className="space-y-3">
         <h4 className="font-heading text-sm font-semibold text-foreground">快捷操作</h4>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          <Button
-            variant="outline"
-            onClick={handleOpenEditor}
-            className="h-auto flex-col items-start gap-1 p-3 border-border bg-card/60 hover:bg-secondary/60 text-left"
-          >
-            <div className="flex items-center gap-2 font-medium text-xs text-foreground">
-              <Code2 className="size-3.5 text-primary" />在 VS Code 中打开
+          {access.manage && (
+            <div className="flex min-h-[72px] flex-col items-start gap-1 rounded-md border border-border bg-card/60 p-3">
+              <span className="flex items-center gap-2 text-xs font-medium text-foreground">
+                在编辑器中打开
+              </span>
+              <span className="text-[11px] text-muted-foreground">
+                唤起检测到的外部编辑器打开当前仓库
+              </span>
+              <EditorButtons
+                projectId={project.id}
+                projectName={project.name}
+                variant="labeled"
+                onError={(error: Error) => toast.error(error.message)}
+                className="mt-auto"
+              />
             </div>
-            <span className="text-[11px] text-muted-foreground">
-              唤起外部编辑器打开当前源码仓库
-            </span>
-          </Button>
+          )}
 
-          <Button
-            variant="outline"
-            onClick={handleOpenTerminal}
-            className="h-auto flex-col items-start gap-1 p-3 border-border bg-card/60 hover:bg-secondary/60 text-left"
-          >
-            <div className="flex items-center gap-2 font-medium text-xs text-foreground">
-              <Terminal className="size-3.5 text-primary" />
-              在外部终端中打开
-            </div>
-            <span className="text-[11px] text-muted-foreground">在当前目录启动系统原生控制台</span>
-          </Button>
+          {access.manage && (
+            <Button
+              variant="outline"
+              onClick={handleOpenTerminal}
+              className="h-auto flex-col items-start gap-1 p-3 border-border bg-card/60 hover:bg-secondary/60 text-left"
+            >
+              <div className="flex items-center gap-2 font-medium text-xs text-foreground">
+                <Terminal className="size-3.5 text-primary" />
+                在外部终端中打开
+              </div>
+              <span className="text-[11px] text-muted-foreground">
+                在当前目录启动系统原生控制台
+              </span>
+            </Button>
+          )}
 
           <Button
             variant="outline"

@@ -4,6 +4,7 @@ import {
   DevhubError,
   type DevhubApi,
   type PortConflictPolicy,
+  type ProjectStart,
   type Script
 } from './index'
 import { PortConflictError, startScriptWithPortPolicy as startScript } from './start-script'
@@ -31,18 +32,26 @@ const run = {
   startedAt: '2026-01-01T00:00:00.000Z'
 }
 
-function fixture(global: PortConflictPolicy = 'error', override?: PortConflictPolicy) {
+function fixture(
+  global: PortConflictPolicy = 'error',
+  override?: PortConflictPolicy,
+  start: ProjectStart = {},
+  checkPortsOnStart = defaultSettings.checkPortsOnStart
+) {
   const api = {
     getSettings: vi.fn<DevhubApi['getSettings']>().mockResolvedValue({
       ...defaultSettings,
-      portConflictPolicy: global
+      portConflictPolicy: global,
+      checkPortsOnStart
     }),
     listScripts: vi.fn<DevhubApi['listScripts']>().mockResolvedValue({
       status: 'ok',
       scripts: [{ ...script, ...(override ? { portConflictPolicy: override } : {}) }],
-      warnings: []
+      warnings: [],
+      start
     }),
     checkScriptPorts: vi.fn<DevhubApi['checkScriptPorts']>().mockResolvedValue([conflict]),
+    reportPortConflict: vi.fn<DevhubApi['reportPortConflict']>().mockResolvedValue(undefined),
     startScript: vi.fn<DevhubApi['startScript']>().mockResolvedValue(run)
   }
   return api
@@ -58,6 +67,7 @@ describe('startScript', () => {
     expect(api.getSettings).toHaveBeenCalledOnce()
     expect(api.listScripts).toHaveBeenCalledWith(input.projectId)
     expect(api.checkScriptPorts).toHaveBeenCalledWith(input.projectId, input.scriptId)
+    expect(api.reportPortConflict).toHaveBeenCalledWith(input.projectId, input.scriptId)
     expect(api.startScript).not.toHaveBeenCalled()
   })
 
@@ -65,6 +75,7 @@ describe('startScript', () => {
     const api = fixture()
     api.checkScriptPorts.mockResolvedValue([])
     await expect(startScript(api, input)).resolves.toEqual(run)
+    expect(api.reportPortConflict).not.toHaveBeenCalled()
     expect(api.checkScriptPorts.mock.invocationCallOrder[0]).toBeLessThan(
       api.startScript.mock.invocationCallOrder[0]!
     )
@@ -104,6 +115,27 @@ describe('startScript', () => {
     expect(api.startScript).not.toHaveBeenCalled()
   })
 
+  it('skips the precheck when the setting turns port checking off', async () => {
+    const api = fixture('error', undefined, {}, false)
+    await expect(startScript(api, input)).resolves.toEqual(run)
+    expect(api.checkScriptPorts).not.toHaveBeenCalled()
+    expect(api.reportPortConflict).not.toHaveBeenCalled()
+    expect(api.startScript).toHaveBeenCalledOnce()
+  })
+
+  it('lets the project override turn the precheck off while the setting keeps it on', async () => {
+    const api = fixture('error', undefined, { checkPorts: false }, true)
+    await expect(startScript(api, input)).resolves.toEqual(run)
+    expect(api.checkScriptPorts).not.toHaveBeenCalled()
+  })
+
+  it('lets the project override keep the precheck on while the setting turns it off', async () => {
+    const api = fixture('error', undefined, { checkPorts: true }, false)
+    await expect(startScript(api, input)).rejects.toBeInstanceOf(PortConflictError)
+    expect(api.checkScriptPorts).toHaveBeenCalledOnce()
+    expect(api.startScript).not.toHaveBeenCalled()
+  })
+
   it('reads settings and scripts again on each start', async () => {
     const api = fixture()
     await expect(startScript(api, input)).rejects.toBeInstanceOf(PortConflictError)
@@ -134,8 +166,19 @@ describe('startScript', () => {
     expect(api.getSettings).not.toHaveBeenCalled()
     expect(api.listScripts).not.toHaveBeenCalled()
     expect(api.checkScriptPorts).not.toHaveBeenCalled()
+    expect(api.reportPortConflict).not.toHaveBeenCalled()
     expect(api.startScript).toHaveBeenCalledWith(input.projectId, input.scriptId, {
       ignorePortConflicts: true
     })
+  })
+
+  it('still fails the start the same way when the host cannot be reached to report', async () => {
+    const api = fixture()
+    api.reportPortConflict.mockRejectedValue(new Error('offline'))
+    await expect(startScript(api, input)).rejects.toMatchObject({
+      name: 'PortConflictError',
+      conflicts: [conflict]
+    })
+    expect(api.reportPortConflict).toHaveBeenCalledOnce()
   })
 })

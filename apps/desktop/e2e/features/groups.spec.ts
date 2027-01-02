@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { addProjectViaApi, packageJson, test, expect, type DevhubWindow } from '../support/fixtures'
 
 // A server that becomes "ready" only after a while, so the serial order is observable.
@@ -9,6 +9,16 @@ setInterval(() => {}, 1000)
 
 const listRuns = (page: Page) =>
   page.evaluate(() => (window as unknown as DevhubWindow).devhub.listRuns())
+
+/** One step of the open task run; a step hides its details until the reader expands it. */
+const step = (detail: Locator, index: number) =>
+  detail.getByRole('listitem', { name: `运行步骤 ${index}` })
+
+const expandStep = async (detail: Locator, index: number) => {
+  const toggle = step(detail, index).getByRole('button', { name: '步骤详情' })
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+}
 
 /** Switches the feature navigation to the batch workspace. */
 const openGroups = async (page: Page) => {
@@ -66,6 +76,7 @@ test('a serial group across projects waits for each step, then stops everything'
   // Clicking anywhere on the task card (not only the title) selects the batch task.
   await item.getByText('2 步 · 串行').click()
   const detail = page.getByRole('region', { name: '任务运行 front1' })
+  await expandStep(detail, 1)
   await expect(detail).toContainText('输出出现文字「API ready」')
   // Batch workspace does not cause window-level page scrolling.
   await page.mouse.move(500, 60)
@@ -102,11 +113,12 @@ test('a serial group across projects waits for each step, then stops everything'
   await expect(detail).toContainText('2 个已就绪')
   await expect(detail).toContainText('启动流程已完成')
   await expect(detail.getByRole('button', { name: '停止全部' })).toBeEnabled()
-  await expect(detail.getByRole('listitem', { name: '运行步骤 1' })).toContainText('本次启动')
-  await detail
-    .getByRole('listitem', { name: '运行步骤 1' })
-    .getByRole('button', { name: '查看日志' })
-    .click()
+  // Details, and with them the log entry, stay hidden until the step is expanded.
+  await expect(step(detail, 1)).not.toContainText('本次启动')
+  await expect(step(detail, 1).getByRole('button', { name: '查看日志' })).toHaveCount(0)
+  await expandStep(detail, 1)
+  await expect(step(detail, 1)).toContainText('本次启动')
+  await step(detail, 1).getByRole('button', { name: '查看日志' }).click()
   await expect(page.getByRole('heading', { name: 'api', exact: true })).toBeVisible()
   await expect(
     page.locator('main').getByRole('button', { name: 'serve', exact: true })
@@ -174,8 +186,10 @@ test('a failing serial step stops the sequence and explains why', async ({
   await detail.getByRole('button', { name: '执行', exact: true }).click()
   await expect(item).toContainText('失败')
   await expect(item).toContainText('进程退出码 1')
-  await expect(detail.getByRole('listitem', { name: '运行步骤 1' })).toContainText('进程退出码 1')
-  await expect(detail.getByRole('listitem', { name: '运行步骤 2' })).toContainText('已取消')
+  await expandStep(detail, 1)
+  await expandStep(detail, 2)
+  await expect(step(detail, 1)).toContainText('进程退出码 1')
+  await expect(step(detail, 2)).toContainText('已取消')
 
   const runs = await listRuns(page)
   expect(runs.map((run) => run.title)).toEqual(['build'])
@@ -205,7 +219,8 @@ test('a one-shot step completes only after its process exits successfully', asyn
   await detail.getByRole('button', { name: '执行', exact: true }).click()
   await expect(item).toContainText('已完成', { timeout: 20_000 })
   await expect(detail).toContainText('1/1 个步骤完成')
-  await expect(detail.getByRole('listitem', { name: '运行步骤 1' })).toContainText('已完成')
+  await expandStep(detail, 1)
+  await expect(step(detail, 1)).toContainText('已完成')
 })
 
 test('a failed persistent step stays visible while another persistent run remains alive', async ({
@@ -237,13 +252,15 @@ test('a failed persistent step stays visible while another persistent run remain
   await expect(item).toContainText('持续运行任务异常退出（退出码 2）')
   await expect(detail).toContainText('失败 · 1 个服务仍存活')
   await expect(detail).toContainText('启动流程异常结束，当前有 1 个持续运行任务')
-  await expect(detail.getByRole('listitem', { name: '运行步骤 1' })).toContainText('异常退出')
-  await expect(detail.getByRole('listitem', { name: '运行步骤 2' })).toContainText('已就绪')
+  await expandStep(detail, 1)
+  await expandStep(detail, 2)
+  await expect(step(detail, 1)).toContainText('异常退出')
+  await expect(step(detail, 2)).toContainText('已就绪')
   await detail.getByRole('button', { name: '停止全部' }).click()
   await expect
     .poll(async () => (await listRuns(page)).filter((run) => run.status !== 'exited').length)
     .toBe(0)
-  await expect(detail.getByRole('listitem', { name: '运行步骤 2' })).toContainText('已停止')
+  await expect(step(detail, 2)).toContainText('已停止')
 })
 
 test('waits for a regex in the output and remembers the result after a restart', async ({
@@ -276,7 +293,12 @@ test('waits for a regex in the output and remembers the result after a restart',
   const detail = () => page.getByRole('region', { name: '任务运行 backend' })
   await detail().getByRole('button', { name: '执行', exact: true }).click()
   await expect(item()).toContainText('运行中 1/1', { timeout: 30_000 })
-  await expect(detail()).toContainText('本次启动')
+  // The expanded step shows what its process printed, as plain text.
+  await expandStep(detail(), 1)
+  await expect(step(detail(), 1).getByRole('region', { name: '步骤输出' })).toContainText(
+    'Started ApiApplication in 1.23 seconds'
+  )
+  await expect(step(detail(), 1)).toContainText('本次启动')
   await detail().getByRole('button', { name: '执行', exact: true }).click()
   await expect(detail()).toContainText('复用已有运行')
   await expect(detail()).toContainText('1 个已就绪')
@@ -289,8 +311,13 @@ test('waits for a regex in the output and remembers the result after a restart',
   await openGroups(page)
   await expect(item()).toContainText(/已停止 · \d{2}:\d{2}/)
   await item().getByRole('button', { name: '查看 backend' }).click()
+  await expect(detail()).not.toContainText('日志不可用')
+  await expandStep(detail(), 1)
   await expect(detail()).toContainText('日志不可用')
   await expect(detail().getByRole('button', { name: '查看日志' })).toHaveCount(0)
+  // Collapsing hides the details again.
+  await step(detail(), 1).getByRole('button', { name: '步骤详情' }).click()
+  await expect(step(detail(), 1)).not.toContainText('日志不可用')
 })
 
 test('shows parent-child hierarchy, cross-group reuse links, and standalone runs in running view', async ({
@@ -397,5 +424,6 @@ test('shows parent-child hierarchy, cross-group reuse links, and standalone runs
   await batchRegion.getByRole('button', { name: '重新执行批量任务 backend-only' }).click()
   await batchRegion.getByRole('button', { name: '查看运行中的批量任务 backend-only' }).click()
   const detail = page.getByRole('region', { name: '任务运行 backend-only' })
+  await expandStep(detail, 1)
   await expect(detail).toContainText('复用已有运行')
 })

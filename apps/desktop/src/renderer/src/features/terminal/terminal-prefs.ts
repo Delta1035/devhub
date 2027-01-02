@@ -26,6 +26,7 @@ export const terminalFontFamily =
 const fontSizeKey = 'devhub.terminalFontSize'
 const scrollbackKey = 'devhub.terminalScrollback'
 const rendererKey = 'devhub.terminalRenderer'
+const autoScrollPrefix = 'devhub.terminalAutoScroll.'
 const defaultFontSize = 13
 export const fontSizeRange = { min: 9, max: 28 }
 const defaultScrollback = 5000
@@ -75,6 +76,20 @@ export const terminalPrefs = {
 
   setUseWebgl(enabled: boolean): void {
     localStorage.setItem(rendererKey, enabled ? 'webgl' : 'dom')
+    notify()
+  },
+
+  /**
+   * Whether terminals of a project follow new output. A per-device preference, since it only
+   * affects what is shown; unset means on.
+   */
+  autoScroll: (projectId: string): boolean =>
+    localStorage.getItem(autoScrollPrefix + projectId) !== 'off',
+
+  setAutoScroll(projectId: string, enabled: boolean): void {
+    const key = autoScrollPrefix + projectId
+    if (enabled) localStorage.removeItem(key)
+    else localStorage.setItem(key, 'off')
     notify()
   },
 

@@ -6,6 +6,7 @@ import {
   type RemoteState
 } from '@devhub/shared'
 import { shell } from '@renderer/api'
+import { everyInterface, loopback, displayHost } from './remote-display'
 import { Button } from '@renderer/components/ui/button'
 import { QrCode } from './qr-code'
 import { NumberSetting, Segmented, SettingRow, SettingsSection } from './settings-controls'
@@ -14,8 +15,6 @@ import { useRegenerateRemoteToken, useRemoteState, useUpdateRemote } from './use
 const selectClass =
   'h-8 min-w-56 rounded-md border bg-transparent px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
-const loopback = '127.0.0.1'
-const everyInterface = '0.0.0.0'
 const remoteGuideUrl = 'https://delta1035.github.io/devhub/guide/remote'
 
 /** Remote access for the phone (ADR 0022). Only on the desktop itself: it shows the token. */
@@ -180,12 +179,6 @@ function hostAdvice(state: RemoteState): string {
     return '经 Tailscale 加密传输'
   }
   return '局域网中以明文传输，同一网络的设备可能看到 Token 和日志；推荐使用 Tailscale'
-}
-
-/** The address a phone should use: the chosen one, or the best one when listening everywhere. */
-function displayHost(state: RemoteState): string {
-  if (state.host !== everyInterface) return state.host
-  return state.addresses[0]?.address ?? loopback
 }
 
 function TokenRow({

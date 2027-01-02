@@ -6,8 +6,14 @@ import {
   type UseMutationResult,
   type UseQueryResult
 } from '@tanstack/react-query'
-import { startScriptWithPortPolicy, type Run, type StartScriptInput } from '@devhub/shared'
+import {
+  portConflictNotice,
+  startScriptWithPortPolicy,
+  type Run,
+  type StartScriptInput
+} from '@devhub/shared'
 import { api, events } from '@renderer/api'
+import { notify } from '@renderer/lib/notifications'
 import { applyHealthEvent } from './use-run-health'
 import { refreshHistory } from './use-run-history'
 export { PortConflictError, type StartScriptInput } from '@devhub/shared'
@@ -38,6 +44,11 @@ export function useRunEventsSync(): void {
           )
         } else if (event.type === 'run-health') {
           applyHealthEvent(queryClient, event)
+        } else if (event.type === 'run-blocked') {
+          // No toast: the script row already shows the conflict inline, and the host raises the
+          // system notification. This only leaves a record in the title-bar bell.
+          const notice = portConflictNotice(event)
+          notify.warning(notice.body, notice.title, false)
         } else if (event.type === 'session-recovery-updated') {
           void queryClient.invalidateQueries({ queryKey: ['session-recovery'] })
           void queryClient.invalidateQueries({ queryKey: ['orphaned-runs'] })

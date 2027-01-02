@@ -141,6 +141,8 @@ M6 多平台仓库管理器：
 - #187 已完成：停止脚本或终端后不再残留占端口的守护进程（nginx 把 SIGHUP 当作重载，会比根进程活得久）。停止结束时对整个会话补一次 SIGTERM → SIGKILL 清扫，自然退出的运行不清扫；`pnpm check` 与 `pnpm e2e` 通过。
 - #188 已完成（PR #195）：自动更新错误区分检查/下载/安装阶段（`UpdateStatus.phase`），UI 按阶段显示「检查失败 / 下载失败 / 安装失败」并支持安装失败后直接重试与 Linux deb 手动 `sudo dpkg -i` 命令提示；接入 `autoUpdater.logger` 保留真实 `pkexec` stderr 并附加到错误摘要。
 - #60 第一/二步已完成（待 Linux 长时间运行观测）：主进程接入 `crashReporter.start({ uploadToServer: false })`、零依赖轮转文件日志（`userData/logs/main.log`，5MB × 5，`console.*` 同步落盘）、`uncaughtException`/`unhandledRejection`、`render-process-gone`（防循环自动 reload）/`child-process-gone`、启动前异常退出与最新 minidump 检测，以及每 5 分钟内存与核心资源（运行数/pty/监听器/SSE）采样。
+- #219 已完成：运行历史页把「脚本 chips」「状态统计 + 排序说明」「最近 7 天」三行筛选合并成一行工具栏（脚本改下拉、状态用分段控件、排序与保留策略改为图标 + `title`），header 右侧「导出日志」「清空历史」同样只留图标；状态判定与日志导出流程从组件抽为 `features/runs/run-record-status.ts` / `run-history-export.ts` 纯模块并与运行详情面板共用，`ToggleSwitch` 修正圆球几何（轨道内边距对称、两态贴边）并改用语义 token。`pnpm check` 与 `pnpm e2e`（86 通过 / 3 跳过）通过。
+- #220 已实现，待验收（Windows 实机 toast 与 Ubuntu 未人工确认）：端口冲突默认「报告冲突」——项目设置「端口与健康检查」不再用假的本地 state，改绑真实 `settings.portConflictPolicy`（与设置页同一项，远程客户端只读），并消费 `settings-updated` 同步缓存；core 新增 `run-blocked` 事件（`run-manager` 两个抛错点 + `reportPortConflict` 复核上报），主进程据此发系统原生通知（点击聚焦窗口、15 秒去重、无通知服务时降级），应用内通知中心同步保留（ADR 0040）。`pnpm e2e` 87 通过 / 3 跳过，含 `ports.spec.ts` 新增的通知中心断言。
 
 桌面 MVP 发布：
 
@@ -159,6 +161,16 @@ M6 多平台仓库管理器：
 GPUI 实验原型：
 
 - #77 已合并（PR #130）：独立保存 Rust / GPUI 实验原型（ADR 0033），移除开发机绝对路径；`pnpm check`、Electron E2E（40 通过、1 跳过）、Rust 格式/编译/9 个单测通过；GPUI UI、Windows 与数据兼容性未验收，运行需隔离配置；正式客户端仍为 Electron。
+
+项目设置与关联批量任务（#221～#223）：
+
+- #221 已实现，待验收：项目详情「任务」标签与项目设置的「关联批量任务」可直接启动、停止，并「在任务中心打开」定位到对应任务；步骤显示脚本名。
+- #222 已实现，待验收：「自定义脚本」编辑器读写真实的 `.devhub.yaml`，输入时实时校验，非法内容不能保存。
+- #223 已实现，待验收：`.devhub.yaml` 新增 `env`（项目级 / 脚本级环境变量）与 `start`（端口检查、重复启动策略），「启动行为」「环境变量」分栏直接写入文件；「自动滚动日志」为本机按项目的显示偏好；「远程访问」分栏显示真实状态（ADR 0041）。不提供并行运行多个同名进程。
+
+启动行为设置（#225）：
+
+- #225 已实现，待验收：「启动前检查端口占用」「脚本已在运行时再次启动」改成「全局默认 + 项目覆盖」（ADR 0042）——设置 → 进程新增 `checkPortsOnStart` / `duplicateRunPolicy`，`.devhub.yaml` 的 `start` 变为按字段覆盖，缺省跟随设置；`ScriptService.find` 统一解析，`RunManager` 与 `reportPortConflict` 只用解析结果（关闭检查后不再谎报「启动被端口占用阻止」）；客户端预检同样跳过已关闭检查的项目；`patchProjectConfig` 用 `null` 删除覆盖，删空后移除整段 `start`；项目设置分栏显示「跟随设置 / 本项目覆盖」并提供「跟随设置」按钮。
 
 ## 已知问题 / 待定
 
@@ -181,3 +193,4 @@ GPUI 实验原型：
 - 发布：安装包不做签名（已决定，Windows SmartScreen 会提示）；v0.1.2 及更早版本没有 latest.yml，需手动升级一次
 - 自制标题栏：Win11 悬停最大化按钮的贴靠布局菜单不再出现
 - 端口推断是启发式的：脚本里没写端口、也不是已知工具时默认应用 `alive` 存活检测（稳定存活 2000ms 即就绪），可在 `.devhub.yaml` 中写 `port` 或显式配置 `health` 探针覆盖
+- 运行历史的「最近 7 天」只是文案：core 按每脚本保留最近 20 次记录（`runHistoryLimit`），没有时间维度过滤；真正的范围筛选见 #224

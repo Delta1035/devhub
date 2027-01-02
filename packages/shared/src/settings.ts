@@ -1,5 +1,11 @@
 import { z } from 'zod'
-import { customShellIdSchema, portConflictPolicySchema, shellIdSchema } from './domain'
+import {
+  customShellIdSchema,
+  duplicatePolicySchema,
+  portConflictPolicySchema,
+  shellIdSchema,
+  type StartBehavior
+} from './domain'
 
 /** A shell the user added: any program run interactively in the project directory. */
 export const customShellSchema = z.object({
@@ -32,6 +38,10 @@ export const settingsSchema = z.object({
     .max(100)
     .refine((ports) => new Set(ports).size === ports.length, '端口不能重复')
     .default([]),
+  /** Off means starting a script never looks at its ports; a project can override it. */
+  checkPortsOnStart: z.boolean().default(true),
+  /** What starting an already running script does, unless `.devhub.yaml` says otherwise. */
+  duplicateRunPolicy: duplicatePolicySchema.default('error'),
   /** Closing the window: keep running in the tray, or quit (stopping every run). */
   closeAction: z.enum(['tray', 'quit']),
   /** Defaults to none, so settings files written before this field existed still load. */
@@ -45,8 +55,15 @@ export const defaultSettings: Settings = {
   stopGraceSeconds: 5,
   portConflictPolicy: 'error',
   protectedPorts: [],
+  checkPortsOnStart: true,
+  duplicateRunPolicy: 'error',
   closeAction: 'tray',
   customShells: []
+}
+
+/** The machine-wide start behaviour a project's `start` section is measured against. */
+export function startBehaviorOf(settings: Settings): StartBehavior {
+  return { checkPorts: settings.checkPortsOnStart, duplicate: settings.duplicateRunPolicy }
 }
 
 /**
@@ -58,6 +75,8 @@ export const settingsPatchSchema = settingsSchema
     editorPaths: settingsSchema.shape.editorPaths.partial(),
     portConflictPolicy: portConflictPolicySchema,
     protectedPorts: settingsSchema.shape.protectedPorts.removeDefault(),
+    checkPortsOnStart: z.boolean(),
+    duplicateRunPolicy: duplicatePolicySchema,
     customShells: z.array(customShellSchema).max(10)
   })
   .partial()

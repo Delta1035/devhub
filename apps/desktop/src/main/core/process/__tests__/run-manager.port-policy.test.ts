@@ -15,7 +15,7 @@ describe('script port replacement', () => {
   const second: Script = { ...first, id: 'custom:second', name: 'second', command: 'second' }
   const scripts = {
     async find(_projectId: unknown, scriptId: unknown) {
-      return { project, script: scriptId === first.id ? first : second }
+      return { project, script: scriptId === first.id ? first : second, ...harness.resolved }
     }
   }
 
@@ -44,7 +44,11 @@ describe('script port replacement', () => {
     const releasePorts = vi.fn(async () => undefined)
     const manager = harness.makeManager({
       scripts: {
-        find: async () => ({ project, script: { ...first, portConflictPolicy: 'error' } })
+        find: async () => ({
+          ...harness.resolved,
+          project,
+          script: { ...first, portConflictPolicy: 'error' }
+        })
       },
       portConflictPolicy: async () => 'terminate',
       portConflicts: async () => [occupied],
@@ -80,7 +84,11 @@ describe('script port replacement', () => {
     const releasePorts = vi.fn(async () => undefined)
     const manager = harness.makeManager({
       scripts: {
-        find: async () => ({ project, script: { ...first, portsInferred: true } })
+        find: async () => ({
+          ...harness.resolved,
+          project,
+          script: { ...first, portsInferred: true }
+        })
       },
       portConflictPolicy: async () => 'terminate',
       portConflicts: async () => [occupied],
@@ -95,6 +103,36 @@ describe('script port replacement', () => {
     ).resolves.toMatchObject({ status: 'running' })
     expect(releasePorts).not.toHaveBeenCalled()
     expect(harness.killer.interrupt).not.toHaveBeenCalled()
+  })
+
+  it('emits run-blocked for the host to notify, on both refusal paths', async () => {
+    const reporting = harness.makeManager({
+      scripts,
+      portConflictPolicy: async () => 'error',
+      portConflicts: async () => [occupied]
+    })
+    await expect(reporting.start('p1', first.id)).rejects.toMatchObject({ code: 'PORT_IN_USE' })
+    expect(harness.events).toContainEqual({
+      type: 'run-blocked',
+      reason: 'port-conflict',
+      projectId: project.id,
+      scriptId: first.id,
+      scriptName: first.name,
+      conflicts: [occupied]
+    })
+
+    const failing = harness.makeManager({
+      scripts,
+      portConflictPolicy: async () => 'terminate',
+      portConflicts: async () => [occupied],
+      releasePorts: async () => undefined
+    })
+    await expect(failing.start('p1', second.id)).rejects.toMatchObject({
+      code: 'PORT_RELEASE_FAILED'
+    })
+    expect(harness.events).toContainEqual(
+      expect.objectContaining({ type: 'run-blocked', reason: 'port-release-failed' })
+    )
   })
 
   it('stops a managed service reserving the port before it has started listening', async () => {
@@ -116,6 +154,7 @@ describe('script port replacement', () => {
     const manager = harness.makeManager({
       scripts: {
         find: async (_projectId, scriptId) => ({
+          ...harness.resolved,
           project,
           script: scriptId === first.id ? { ...first, portsInferred: true } : second
         })

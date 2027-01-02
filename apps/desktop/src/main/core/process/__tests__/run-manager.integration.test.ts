@@ -3,7 +3,13 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import type { Project, Script } from '@devhub/shared'
+import {
+  defaultResolvedEnv,
+  defaultSettings,
+  startBehaviorOf,
+  type Project,
+  type Script
+} from '@devhub/shared'
 import { systemDeps, writeFileEnsuringDir } from '../../fs/system-deps'
 import { createShellLocator } from '../../shells/shell-locator'
 import { createProcessKiller } from '../process-killer'
@@ -95,7 +101,14 @@ describe.runIf(process.platform === 'win32' || process.platform === 'linux')(
       const realKiller = createProcessKiller({ platform: process.platform })
       const forceKill = vi.fn(realKiller.forceKill)
       const created = createRunManager({
-        scripts: { find: async () => ({ project, script }) },
+        scripts: {
+          find: async () => ({
+            env: defaultResolvedEnv(),
+            behavior: startBehaviorOf(defaultSettings),
+            project,
+            script
+          })
+        },
         projects: { get: async () => project },
         shells: createShellLocator({
           ...systemDeps(process.platform, process.env),

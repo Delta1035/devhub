@@ -27,6 +27,7 @@ import { createMockRepositoryApi } from './mock-repositories'
 import { createMockPromptApi } from './mock-prompts'
 import { createMockMcpApi } from './mock-mcp'
 import { createMockSkillApi } from './mock-skills'
+import { createMockProjectConfigApi } from './mock-project-config'
 import {
   mockAddWorkspace,
   mockGetAppInfo,
@@ -37,6 +38,7 @@ import {
   mockListWorkspaces,
   mockOpenInEditor,
   mockOpenInSystemTerminal,
+  mockPortApi,
   mockRegenerateRemoteToken,
   mockRemoveWorkspace,
   mockRescanWorkspaces,
@@ -54,20 +56,19 @@ export function createMockApi(): DevhubApi {
   const scheduleApi = createMockScheduleApi()
   let nextRunId = 100
 
+  /** The run of a step's script, if the mock has one; the real core records the same link. */
+  const runOf = (s: { projectId: string; scriptId: string }): string | undefined =>
+    runs.find(
+      (r) => r.kind === 'script' && r.projectId === s.projectId && r.scriptId === s.scriptId
+    )?.id
+
   return {
     ...createMockPromptApi(),
     ...createMockMcpApi(),
     ...createMockSkillApi(),
+    ...createMockProjectConfigApi(() => projects),
     getAppInfo: mockGetAppInfo,
-    async listListeningPorts() {
-      return []
-    },
-    async releaseListeningPort() {
-      throw new Error('预览模式无法释放端口')
-    },
-    async stopPortProcesses() {
-      throw new Error('预览模式无法停止进程')
-    },
+    ...mockPortApi,
     async listProjects(): Promise<Project[]> {
       return [...projects]
     },
@@ -116,7 +117,7 @@ export function createMockApi(): DevhubApi {
     async listScripts(projectId: string): Promise<ProjectScripts> {
       const result = mockScripts[projectId]
       if (result) return result
-      return { status: 'ok', scripts: [], warnings: [] }
+      return { status: 'ok', scripts: [], warnings: [], start: {} }
     },
     async startScript(projectId: string, scriptId: string): Promise<Run> {
       const s = (mockScripts[projectId]?.scripts ?? []).find((x) => x.id === scriptId)
@@ -154,6 +155,10 @@ export function createMockApi(): DevhubApi {
       void projectId
       void scriptId
       return []
+    },
+    async reportPortConflict(projectId: string, scriptId: string): Promise<void> {
+      void projectId
+      void scriptId
     },
     async listShells(): Promise<ShellInfo[]> {
       return [
@@ -353,7 +358,9 @@ export function createMockApi(): DevhubApi {
         status: 'running',
         steps: (g?.steps ?? []).map((step, idx) => ({
           stepId: step.id,
-          state: idx === 0 ? 'running' : 'pending'
+          state: idx === 0 ? 'running' : 'pending',
+          // As in the real core, a started step points at the run of its script.
+          ...(idx === 0 && runOf(step) ? { runId: runOf(step) } : {})
         }))
       }
       mockEvents.emit({ type: 'group-updated', state })
@@ -368,10 +375,7 @@ export function createMockApi(): DevhubApi {
           group: g,
           status: 'stopped',
           finishedAt: new Date().toISOString(),
-          steps: (g?.steps ?? []).map((step) => ({
-            stepId: step.id,
-            state: 'cancelled'
-          }))
+          steps: (g?.steps ?? []).map((step) => ({ stepId: step.id, state: 'cancelled' }))
         }
       })
     },
@@ -384,7 +388,8 @@ export function createMockApi(): DevhubApi {
           status: 'running',
           steps: (g?.steps ?? []).map((step, idx) => ({
             stepId: step.id,
-            state: idx === 0 ? 'done' : idx === 1 ? 'running' : 'pending'
+            state: idx === 0 ? 'done' : idx === 1 ? 'running' : 'pending',
+            ...(idx < 2 && runOf(step) ? { runId: runOf(step) } : {})
           }))
         }
       ]
