@@ -1,3 +1,4 @@
+import { join } from 'path'
 import { describe, expect, it, vi } from 'vitest'
 import { createPortProtectionGuard } from './port-protection'
 import type { PortProcess } from './port-processes'
@@ -29,8 +30,9 @@ describe('protected port guard', () => {
       protectedPorts: async () => [8080],
       readProcesses: async () => processRows,
       execFile: async () => ({ stdout: ss }),
-      readdir: async (path) => (path.includes(`/${holder}/`) ? ['3'] : []),
-      readlink: async () => 'socket:[456]'
+      readdir: async (path) => (path === join('/proc', String(holder), 'fd') ? ['3'] : []),
+      readlink: async (path) =>
+        path.replace(/\\/g, '/').endsWith('/ns/net') ? 'net:[1]' : 'socket:[456]'
     })
     await expect(guard(10, true)).rejects.toThrow('受保护端口 8080')
   })
@@ -56,7 +58,8 @@ describe('protected port guard', () => {
       readProcesses: async () => processRows,
       execFile: async () => ({ stdout: ss }),
       readdir: async () => ['3'],
-      readlink: async (path) => (path.endsWith('/ns/net') ? 'net:[1]' : 'socket:[999]')
+      readlink: async (path) =>
+        path.replace(/\\/g, '/').endsWith('/ns/net') ? 'net:[1]' : 'socket:[999]'
     })
     await expect(guard(10, true)).rejects.toThrow('无法核验 PID 10 的套接字归属')
   })

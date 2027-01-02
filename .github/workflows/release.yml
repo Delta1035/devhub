@@ -48,6 +48,14 @@ jobs:
         shell: bash
         run: node scripts/changelog.mjs notes "$GITHUB_REF_NAME" > /dev/null
       - run: pnpm install --frozen-lockfile
+        if: runner.os == 'Windows'
+      # Avoid reusing a side-effects-cached node-pty binary compiled on ubuntu-latest (GLIBC 2.42)
+      # when building release installers on ubuntu-22.04 (maximum GLIBC 2.35).
+      - run: pnpm install --frozen-lockfile --config.side-effects-cache=false
+        if: runner.os == 'Linux'
+      - name: Rebuild node-pty for Ubuntu 22.04
+        if: runner.os == 'Linux'
+        run: pnpm --filter @devhub/desktop rebuild node-pty
       # A tag can point at a commit CI never saw, so run the full checks again.
       - run: pnpm check
       - name: E2E (Windows)
