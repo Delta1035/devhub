@@ -15,7 +15,7 @@ scripts:
     port: 5432
 ```
 
-Custom scripts are listed first. Changes apply on refresh or when the window regains focus.
+Custom scripts are listed first. Changes apply on refresh or when the window regains focus. You can also edit the file in DevHub under the project's settings: the text is checked as you type and applies as soon as you save.
 
 ## Fields
 
@@ -28,6 +28,7 @@ Custom scripts are listed first. Changes apply on refresh or when the window reg
 | `ports`              | no       | Several ports, e.g. `[8081, 8082]`. Use either `port` or `ports`.                                                  |
 | `health`             | no       | An HTTP path string or a probe object (`ports` / `http` / `output` / `alive`). See below.                          |
 | `portConflictPolicy` | no       | What to do on a port conflict: `error` (report it, the default) or `terminate` (stop the holder first). See below. |
+| `env`                | no       | Environment variables for this script, e.g. `{ DEBUG: "api:*" }`; they override the project-wide ones. See below.  |
 
 Script names are up to 60 characters. Unknown keys are reported as errors rather than ignored, so a typo such as `comand` does not silently do nothing.
 
@@ -60,6 +61,32 @@ scripts:
 ```
 
 A script's `error` / `terminate` overrides the global setting, for both single and batch starts. Automatic release applies only to ports explicitly declared with `port` / `ports` in `.devhub.yaml`; inferred ports still only report conflicts, so a tool's default port cannot stop an unrelated service. DevHub first stops managed services normally, then terminates external holders and their process trees, and waits for the ports to be free before starting. If a holder cannot be identified or stopped, startup fails with a reason.
+
+## Environment variables
+
+Project-wide variables go in the top-level `env` section and are injected into every script of the project, including the ones detected from `package.json`:
+
+```yaml
+env:
+  inherit: true # Default true: add these variables to the system environment, overriding names that exist
+  values:
+    NODE_ENV: development
+    DEBUG: api:*
+```
+
+A script can override a project-wide variable with its own `env`. With `inherit: false`, scripts only receive the variables listed here plus the few the system needs to start a program (`Path`, `SystemRoot` on Windows; `PATH`, `HOME` on Linux). Names may contain letters, digits and underscores and cannot start with a digit.
+
+## Start behaviour
+
+The top-level `start` section decides how the project's scripts start. It applies to single starts, batch tasks, schedules and phones alike:
+
+```yaml
+start:
+  checkPorts: true # Default true. false starts scripts without checking their ports or stopping whoever holds them
+  duplicate: error # Starting a script that is already running: error (say so, the default), restart (stop it, then start), reuse (keep it)
+```
+
+DevHub keeps one run per script, so a second process of the same script is never started.
 
 ## Health checks
 

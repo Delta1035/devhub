@@ -168,7 +168,7 @@ describe('RunManager stop failures', () => {
           if (projectId !== project.id || !script) {
             throw new DevhubError('SCRIPT_NOT_FOUND', 'script missing')
           }
-          return { project, script }
+          return { project, script, ...harness.behavior }
         }
       },
       portConflictPolicy: async () => 'terminate',

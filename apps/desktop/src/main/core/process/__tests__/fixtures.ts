@@ -1,5 +1,14 @@
 import { vi, type Mock } from 'vitest'
-import { DevhubError, type DevhubEvent, type Project, type Script } from '@devhub/shared'
+import {
+  DevhubError,
+  defaultProjectStart,
+  defaultResolvedEnv,
+  type ProjectStart,
+  type Project,
+  type ResolvedEnv,
+  type Script,
+  type DevhubEvent
+} from '@devhub/shared'
 import type { ShellLocator, ShellSpec } from '../../shells/shell-locator'
 import type { ProcessKiller } from '../process-killer'
 import type { PtyProcess, PtySpawnOptions } from '../pty'
@@ -65,6 +74,8 @@ export interface TestHarness {
   }
   prepareShell: Mock<ShellLocator['prepare']>
   makeManager(overrides?: Partial<RunManagerDeps>): RunManager
+  /** Project settings every `find` reports; change them to test how starts follow them. */
+  behavior: { env: ResolvedEnv; start: ProjectStart }
 }
 
 /** Call in beforeEach (with fake timers) to get a fresh manager factory and recorders. */
@@ -75,6 +86,7 @@ export function createHarness(): TestHarness {
     ptys: [],
     spawned: [],
     events: [],
+    behavior: { env: defaultResolvedEnv(), start: defaultProjectStart() },
     prepareShell: vi.fn<ShellLocator['prepare']>(async () => undefined),
     killer: {
       interrupt: vi.fn<ProcessKiller['interrupt']>(),
@@ -88,7 +100,7 @@ export function createHarness(): TestHarness {
           async find(projectId, scriptId) {
             const script = typeof scriptId === 'string' ? scriptsById[scriptId] : undefined
             if (projectId !== 'p1' || !script) throw new DevhubError('SCRIPT_NOT_FOUND', 'nope')
-            return { project, script }
+            return { project, script, ...harness.behavior }
           }
         },
         projects: {

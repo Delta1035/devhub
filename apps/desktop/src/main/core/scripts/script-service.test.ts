@@ -115,6 +115,44 @@ describe('createScriptService', () => {
     expect(script.command).toBe('npm run dev')
   })
 
+  it('reports the project env and start settings with every script, npm scripts included', async () => {
+    await writeFile(
+      join(dir, '.devhub.yaml'),
+      [
+        'env:',
+        '  inherit: false',
+        '  values: { NODE_ENV: test }',
+        'start:',
+        '  checkPorts: false',
+        '  duplicate: restart',
+        'scripts:',
+        '  mock:',
+        '    command: node mock.js',
+        ''
+      ].join('\n')
+    )
+    await writeFile(join(dir, 'package.json'), JSON.stringify({ scripts: { dev: 'vite' } }))
+    const settings = {
+      env: { inherit: false, values: { NODE_ENV: 'test' } },
+      start: { checkPorts: false, duplicate: 'restart' }
+    }
+    await expect(makeService(dir).find('p1', 'npm:dev')).resolves.toMatchObject(settings)
+    // A script's own env stays on the script; the project settings are reported the same way.
+    await expect(makeService(dir).find('p1', 'custom:mock')).resolves.toMatchObject({
+      ...settings,
+      script: { command: 'node mock.js' }
+    })
+  })
+
+  it('falls back to the default settings when the config file cannot be read', async () => {
+    await writeFile(join(dir, '.devhub.yaml'), 'scripts: [broken\n')
+    await writeFile(join(dir, 'package.json'), JSON.stringify({ scripts: { dev: 'vite' } }))
+    await expect(makeService(dir).find('p1', 'npm:dev')).resolves.toMatchObject({
+      env: { inherit: true, values: {} },
+      start: { checkPorts: true, duplicate: 'error' }
+    })
+  })
+
   it.each([['npm:missing'], [42]])('rejects unknown script id %s', async (scriptId) => {
     await writeFile(join(dir, 'package.json'), JSON.stringify({ scripts: { dev: 'vite' } }))
     await expect(makeService(dir).find('p1', scriptId)).rejects.toMatchObject({

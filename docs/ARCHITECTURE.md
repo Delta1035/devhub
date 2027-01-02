@@ -137,7 +137,7 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 
 | Group | 批量任务：跨项目的一次性/持续脚本列表，并行或串行（带完成/就绪条件）；存于 `groups.json` |
 | Run | 终端标签里的一个进程：`script`（识别出的脚本）或 `shell`（交互式终端）；状态、PID、退出码 |
-| `.devhub.yaml` | 项目内可选配置：自定义脚本（ADR 0008），由 `detectors/config-detector.ts` 读取 |
+| `.devhub.yaml` | 项目内可选配置：自定义脚本（ADR 0008）、项目级环境变量 `env` 与启动行为 `start`（ADR 0041），由 `detectors/config-detector.ts` 读取；项目设置通过 `core/projects/project-config-service.ts` 读写 |
 | RunHealth | 运行中脚本的就绪状态：starting / ready / unhealthy，与 Run 分开推送（ADR 0011） |
 | RunRecord | 脚本执行记录：running / finished / interrupted、时间、退出码、是否用户停止；存于 `run-history.json` |
 | RepositoryConnection | 一个远端平台账号/实例，不含令牌；能力矩阵描述平台支持范围 |
@@ -158,6 +158,8 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 - 不缓存：每次 `listScripts` 都读磁盘。
 - npm 包管理器按目录就近识别：每层优先 `packageManager`，其次 lockfile（pnpm / yarn / npm），最后 `pnpm-workspace.yaml`；当前目录缺失时最多查找 5 层父目录，检查含 `.git` 文件或目录的这一层后停止。仅继承包管理器，脚本仍来自当前子包并在子包目录执行；上级 package.json 损坏时返回探测警告。
 - Gradle / Maven 多模块探测见 ADR 0013：Gradle 静态 `include` 与 `projectDir = file("相对路径")` 由 `gradle-settings.ts` 解析，子项目启动命令用完整任务路径；多项目根应用用 `:bootRun` / `:run` 避免启动其他子项目。Maven 由 `maven-pom.ts` 读取静态 XML 模块、直接插件声明和已扫描的直接本地父模块插件继承（尊重 `inherited=false`），最多扫描 3 层；应用模块分别提供构建依赖和启动脚本，聚合 POM 不提供启动，根应用含模块时用 `-N`。命令都使用根 wrapper 并在根目录执行，端口来自应用模块；动态声明可用 `.devhub.yaml` 补充。
+
+- 项目配置的读写（ADR 0041）：`projects/project-config-service.ts` 提供 `readProjectConfig`（磁盘内容 + 解析结果或错误）、`validateProjectConfig`（只校验文本）、`writeProjectConfig`（校验通过才写盘，`.devhub.yaml` 或已存在的 `.devhub.yml`）与 `patchProjectConfig`（用 `yaml` 的 Document API 只改 `start` / `env`，保留注释与其余内容；文件无法解析时拒绝修改）。`ScriptService.find` 在每次启动前重新读取 `env` / `start`；文件无法读取时两者回退默认值，其他来源的脚本照常启动。
 
 ## 工作区（`core/workspaces/`，见 ADR 0018）
 
@@ -181,6 +183,8 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 - renderer 只传 id，命令由 core 重新扫描得到。
 - 端口冲突策略（#86）：`settings.portConflictPolicy` 默认为 `error`，`.devhub.yaml` 中脚本的同名字段可覆盖为 `error` / `terminate`。客户端的 shared 启动流程即时读取设置与脚本；明确声明端口的 `terminate` 交给 core 处理，`error` 保留占用详情提示。所有探测器为推断端口标记 `portsInferred: true`，即使配置 `terminate` 也回退到报告冲突，只有 YAML 显式 `port` / `ports` 可自动释放。RunManager 按脚本与端口排队，将尚未监听的受管运行也视为端口预留，避免并发启动穿透检查。自动接管先正常停止共享端口的受管服务，`ports/port-releaser.ts` 再核验实际监听者、停止受管进程或通过 `port-process-tree.ts` 结束外部进程树，确认全部端口释放后才 spawn。Linux 枚举 `/proc` 父子关系并用 SIGTERM → SIGKILL，Windows 用 CIM 读取身份并执行 `taskkill /T` → `/T /F`；结束前复核创建身份，保护自身、祖先和系统关键 PID，未知占用者、权限不足、身份变化或释放超时均报不可忽略的 `PORT_RELEASE_FAILED`。
 - 受阻启动的通知（ADR 0040）：冲突无论从哪条路径产生都由 core 发 `run-blocked`——`run-manager.ts` 的两个抛错点直接发射；客户端预检（`shared/start-script.ts`）先抛 `PortConflictError`，随后 fire-and-forget 调 `reportPortConflict`，core 用 `createPortGuard` 重新核验（端口已释放就静默）。主进程 `system-notifications.ts` 订阅该事件调用 Electron `Notification`（点击聚焦主窗口，`isSupported()` 为 false 时降级为仅应用内，同一 `projectId:scriptId` 15 秒内去重，每次冲突都发不按焦点过滤）；renderer 把同一事件写入通知中心（`useRunEventsSync`，不带 Toast）。文案统一出自 `shared/ports.ts` 的 `portConflictNotice`。
+
+- 脚本环境与启动行为（ADR 0041）：`process/script-env.ts` 把启动环境、项目级 `env.values` 与脚本级 `env` 合成进程环境（`inherit: false` 时只保留启动必需的系统变量；Windows 变量名不区分大小写）。`start.checkPorts: false` 跳过端口检查与释放；`start.duplicate` 决定脚本已在运行时再次启动的结果：`error`（提示）、`restart`（先停止）、`reuse`（沿用）。
 
 ## 用编辑器打开项目（`core/editors/`）
 
@@ -267,3 +271,8 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 
 - `core/skills/` 对 Claude Code 与 Codex 用户级 Skill 做显式导入、仓库安装、内容快照及按客户端启停。导入保留源文件；客户端同名冲突、外部修改和不安全文件拒绝覆盖，停用将目录移入客户端备份。未完成操作持久化并等待显式解除管理（ADR 0039）。
 - 仓库获取复用受限 Git 进程；主副本以不可变目录存储，更新和卸载保留可恢复备份。shared 提供经 zod 校验的类型，全部 API 为 `local`；renderer 的无头控制器负责业务状态，视图负责交互。使用方法见 `docs/SKILLS.md`。
+
+## 项目设置与关联批量任务（renderer `features/projects/`，#221～#223）
+
+- 项目设置的每个分栏都绑定真实数据：编辑器、启动行为、环境变量通过 `use-project-config.ts` 读写 `.devhub.yaml`；「自定义脚本」输入时用 `validateProjectConfig` 实时校验，纯逻辑在 `config-editor-state.ts`；端口策略写全局设置；远程访问复用 `features/settings/use-remote` 的状态，不提供按项目的远程权限（访问按桌面端的令牌授权）。「自动滚动日志」是本机显示偏好，按项目存 localStorage，由 `TerminalSession` 在写入输出时保持视图位置。
+- 项目详情的「任务」标签与项目设置的「关联批量任务」共用 `ProjectGroupList`：可用的操作由纯函数 `project-group-actions.ts` 根据 `activeGroups` 与客户端权限得出（启动 / 停止 / 在任务中心打开）。

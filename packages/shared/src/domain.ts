@@ -9,6 +9,53 @@ export type ScriptSource = z.infer<typeof scriptSourceSchema>
 export const portConflictPolicySchema = z.enum(['error', 'terminate'])
 export type PortConflictPolicy = z.infer<typeof portConflictPolicySchema>
 
+/** Name of an environment variable set from `.devhub.yaml`. */
+export const envKeySchema = z
+  .string()
+  .max(100)
+  .regex(/^[A-Za-z_][A-Za-z0-9_]*$/, '变量名只能包含字母、数字和下划线，且不能以数字开头')
+
+/** Environment variables and their values, as written in a config file. */
+export const envValuesSchema = z.record(envKeySchema, z.string().max(10_000))
+export type EnvValues = z.infer<typeof envValuesSchema>
+
+/**
+ * What happens when a script is started while it is already running. DevHub keeps one run per
+ * script (see `runSchema`), so a second process is never started.
+ */
+export const duplicatePolicySchema = z.enum(['error', 'restart', 'reuse'])
+export type DuplicatePolicy = z.infer<typeof duplicatePolicySchema>
+
+/** How scripts of a project are started (`.devhub.yaml`, `start`). */
+export const projectStartSchema = z
+  .object({
+    /** False starts scripts without checking whether their ports are taken. */
+    checkPorts: z.boolean().default(true),
+    /** `error` refuses, `restart` stops the running process first, `reuse` keeps it. */
+    duplicate: duplicatePolicySchema.default('error')
+  })
+  .strict()
+export type ProjectStart = z.infer<typeof projectStartSchema>
+export const defaultProjectStart = (): ProjectStart => ({ checkPorts: true, duplicate: 'error' })
+
+/** Project-wide environment variables for every script of the project (`.devhub.yaml`, `env`). */
+export const projectEnvSchema = z
+  .object({
+    /** False gives scripts only these variables plus the few the system needs to start them. */
+    inherit: z.boolean().optional(),
+    values: envValuesSchema.default({})
+  })
+  .strict()
+export type ProjectEnv = z.infer<typeof projectEnvSchema>
+
+/** Environment variables a script starts with, resolved from the project's config. */
+export const resolvedEnvSchema = z.object({
+  inherit: z.boolean(),
+  values: envValuesSchema
+})
+export type ResolvedEnv = z.infer<typeof resolvedEnvSchema>
+export const defaultResolvedEnv = (): ResolvedEnv => ({ inherit: true, values: {} })
+
 /** A runnable command inside a project, either auto-detected or user-defined. */
 export const scriptHealthConfigSchema = z.discriminatedUnion('type', [
   z.object({
@@ -52,7 +99,9 @@ export const scriptSchema = z.object({
   /** Multi-modal health/readiness configuration. */
   healthConfig: scriptHealthConfigSchema.optional(),
   /** Overrides the host setting for this script; absent means inherit. */
-  portConflictPolicy: portConflictPolicySchema.optional()
+  portConflictPolicy: portConflictPolicySchema.optional(),
+  /** Variables from the project config; they override the project-wide ones. */
+  env: envValuesSchema.optional()
 })
 export type Script = z.infer<typeof scriptSchema>
 
@@ -163,14 +212,65 @@ export const projectConfigSchema = z
             /** HTTP path or health config to decide readiness. */
             health: scriptConfigHealthSchema.optional(),
             /** Overrides the host's port conflict policy for this script. */
-            portConflictPolicy: portConflictPolicySchema.optional()
+            portConflictPolicy: portConflictPolicySchema.optional(),
+            /** Environment variables for this script; they override the project-wide ones. */
+            env: envValuesSchema.optional()
           })
           .strict()
       )
-      .default({})
+      .default({}),
+    /** Environment variables for every script of the project. */
+    env: projectEnvSchema.optional(),
+    /** How scripts of the project are started. */
+    start: projectStartSchema.optional()
   })
   .strict()
 export type ProjectConfig = z.infer<typeof projectConfigSchema>
+
+/** The `start` section of a config, with defaults filled in. */
+export function projectStartOf(config: ProjectConfig): ProjectStart {
+  return config.start ?? defaultProjectStart()
+}
+
+/** The `env` section of a config, with defaults filled in. */
+export function projectEnvOf(config: ProjectConfig): ResolvedEnv {
+  return { inherit: config.env?.inherit ?? true, values: config.env?.values ?? {} }
+}
+
+/** Change to the structured parts of a project's config; other parts of the file are kept. */
+export const projectConfigPatchSchema = z
+  .object({
+    // Written out instead of `partial()`: a default would turn "not in the patch" into a value.
+    start: z
+      .object({ checkPorts: z.boolean().optional(), duplicate: duplicatePolicySchema.optional() })
+      .strict()
+      .optional(),
+    env: z
+      .object({ inherit: z.boolean().optional(), values: envValuesSchema.optional() })
+      .strict()
+      .optional()
+  })
+  .strict()
+export type ProjectConfigPatch = z.infer<typeof projectConfigPatchSchema>
+
+/** Result of checking the text of a `.devhub.yaml`. */
+export const projectConfigValidationSchema = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), config: projectConfigSchema }),
+  z.object({ ok: z.literal(false), error: z.string() })
+])
+export type ProjectConfigValidation = z.infer<typeof projectConfigValidationSchema>
+
+/** A project's `.devhub.yaml` as it is on disk. `config` is null when the file is not valid. */
+export const projectConfigFileSchema = z.object({
+  /** Absolute path: the file that exists, or `.devhub.yaml` when there is none. */
+  path: z.string(),
+  exists: z.boolean(),
+  content: z.string(),
+  config: projectConfigSchema.nullable(),
+  /** Why the file on disk is not valid; null when it is. */
+  error: z.string().nullable()
+})
+export type ProjectConfigFile = z.infer<typeof projectConfigFileSchema>
 
 /**
  * A process DevHub started in an earlier session that is still alive, because DevHub crashed

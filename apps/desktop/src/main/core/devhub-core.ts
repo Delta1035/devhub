@@ -6,6 +6,7 @@ import {
   emptyProjectsFile,
   projectsFileSchema
 } from './projects/project-service'
+import { createProjectConfigService } from './projects/project-config-service'
 import { createDefaultDetectors } from './detectors/detect-scripts'
 import { launchDetached } from './editors/editor-launch'
 import { readRegistryKey, runInLoginShell } from './env/env-readers'
@@ -121,6 +122,7 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
     projects,
     detectors: createDefaultDetectors(env.platform)
   })
+  const projectConfig = createProjectConfigService({ projects })
 
   const events = createEventBus((error) => console.error('[core] event listener failed', error))
 
@@ -337,6 +339,7 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
   })
   const localApi = createLocalApi({
     projects,
+    projectConfig,
     workspaces,
     editors,
     systemTerminal,

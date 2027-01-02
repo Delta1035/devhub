@@ -11,6 +11,10 @@ interface ProjectWorkspaceProps {
   requestedRunId: string | null
   onSelectProject: (projectId: string) => void
   onOpenRun: (run: Run) => void
+  /** Switches to the batch workspace, selecting the group; null opens its list. */
+  onOpenBatch: (groupId: string | null) => void
+  /** Opens the global settings page. */
+  onOpenSettings: () => void
 }
 
 /** Keeps project discovery beside the selected project's detail without mixing feature navigation into it. */
@@ -19,7 +23,9 @@ export function ProjectWorkspace({
   selectedProject,
   requestedRunId,
   onSelectProject,
-  onOpenRun
+  onOpenRun,
+  onOpenBatch,
+  onOpenSettings
 }: ProjectWorkspaceProps): React.JSX.Element {
   const projectList = useResizableWidth('devhub.projectListWidth', 260, 200, 'devhub.sidebarWidth')
   const [terminalView, setTerminalView] = useState(false)
@@ -75,6 +81,8 @@ export function ProjectWorkspace({
               project={selectedProject}
               initialRunId={requestedRunId}
               onTerminalViewChange={handleTerminalViewChange}
+              onOpenBatch={onOpenBatch}
+              onOpenSettings={onOpenSettings}
             />
           ) : (
             <div className="flex h-full items-center justify-center p-8 text-center text-sm text-muted-foreground">

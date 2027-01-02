@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { DevhubEvent, PortConflict, Project, Script } from '@devhub/shared'
+import {
+  defaultProjectStart,
+  defaultResolvedEnv,
+  type DevhubEvent,
+  type PortConflict,
+  type Project,
+  type Script
+} from '@devhub/shared'
 import { createPortConflictApi } from './port-conflict-api'
 
 const project: Project = {
@@ -19,7 +26,12 @@ const conflict: PortConflict = { port: 8080, pid: 4242, processName: 'node' }
 
 function harness(conflicts: PortConflict[]) {
   const events: DevhubEvent[] = []
-  const find = vi.fn(async () => ({ project, script }))
+  const find = vi.fn(async () => ({
+    project,
+    script,
+    env: defaultResolvedEnv(),
+    start: defaultProjectStart()
+  }))
   const api = createPortConflictApi({
     scripts: { find },
     portConflicts: async () => conflicts,

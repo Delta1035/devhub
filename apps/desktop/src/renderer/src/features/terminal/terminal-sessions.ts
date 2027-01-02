@@ -42,10 +42,15 @@ export class TerminalSession {
   private observer: ResizeObserver | null = null
   private resizeTimer: ReturnType<typeof setTimeout> | undefined
   private lastSize = ''
+  private wasFollowing = true
   private disposed = false
   private readonly unsubscribePrefs: () => void
 
-  constructor(readonly runId: string) {
+  constructor(
+    readonly runId: string,
+    /** Decides whether this terminal follows new output (a per-project preference). */
+    readonly projectId: string
+  ) {
     this.host.className = 'h-full w-full'
     this.terminal = new Terminal({
       allowProposedApi: true, // Unicode 11 widths and search highlights
@@ -94,6 +99,7 @@ export class TerminalSession {
     api
       .getRunOutput(this.runId)
       .then((snapshot) => {
+        // The output so far is shown from the end, whatever the follow setting is.
         if (!this.disposed) this.terminal.write(this.cursor.acceptSnapshot(snapshot))
       })
       .catch(() => undefined) // Removed meanwhile; live chunks (if any) still render.
@@ -107,7 +113,22 @@ export class TerminalSession {
   receive(offset: number, data: string): void {
     if (this.disposed) return
     if (this.held) this.held.push({ offset, data })
-    else this.terminal.write(this.cursor.accept(offset, data))
+    else this.writeFollowing(this.cursor.accept(offset, data))
+  }
+
+  /**
+   * Appends live output. Unless the project's terminals follow new output, the view stays on
+   * the lines it shows now instead of moving to the end.
+   */
+  private writeFollowing(text: string): void {
+    if (terminalPrefs.autoScroll(this.projectId)) {
+      this.terminal.write(text)
+      return
+    }
+    const shown = this.terminal.buffer.active.viewportY
+    this.terminal.write(text, () => {
+      if (!this.disposed) this.terminal.scrollToLine(shown)
+    })
   }
 
   /** Shows the terminal in `container`; only the visible terminal holds a WebGL context. */
@@ -201,6 +222,10 @@ export class TerminalSession {
   }
 
   private applyPrefs(): void {
+    const following = terminalPrefs.autoScroll(this.projectId)
+    // Turning following back on shows the latest output again.
+    if (following && !this.wasFollowing) this.terminal.scrollToBottom()
+    this.wasFollowing = following
     const theme = terminalPrefs.theme()
     this.terminal.options.theme = theme
     this.terminal.options.fontSize = terminalPrefs.fontSize()
@@ -231,7 +256,7 @@ const sessions = new Map<string, TerminalSession>()
 let unsubscribeEvents: (() => void) | null = null
 
 /** The terminal for a run, created on first use. */
-export function getTerminalSession(runId: string): TerminalSession {
+export function getTerminalSession(runId: string, projectId: string): TerminalSession {
   // One subscription feeds every session: output goes to the run's terminal, removal frees it.
   unsubscribeEvents ??= events.subscribe((event) => {
     if (event.type === 'run-output') {
@@ -244,7 +269,7 @@ export function getTerminalSession(runId: string): TerminalSession {
 
   let session = sessions.get(runId)
   if (!session) {
-    session = new TerminalSession(runId)
+    session = new TerminalSession(runId, projectId)
     sessions.set(runId, session)
   }
   return session

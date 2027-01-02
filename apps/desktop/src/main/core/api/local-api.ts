@@ -1,5 +1,6 @@
 import type { DevhubApi, DevhubEvent } from '@devhub/shared'
 import type { ProjectService } from '../projects/project-service'
+import type { ProjectConfigService } from '../projects/project-config-service'
 import type { WorkspaceService } from '../workspaces/workspace-service'
 import type { EditorService } from '../editors/editor-service'
 import type { SystemTerminalService } from '../terminals/terminal-service'
@@ -7,6 +8,7 @@ import type { ScheduleService } from '../schedules/schedule-service'
 
 interface LocalApiDeps {
   projects: ProjectService
+  projectConfig: ProjectConfigService
   workspaces: WorkspaceService
   editors: EditorService
   systemTerminal: SystemTerminalService
@@ -16,6 +18,7 @@ interface LocalApiDeps {
 
 export function createLocalApi({
   projects,
+  projectConfig,
   workspaces,
   editors,
   systemTerminal,
@@ -27,6 +30,10 @@ export function createLocalApi({
   | 'addProject'
   | 'setProjectPinned'
   | 'removeProject'
+  | 'readProjectConfig'
+  | 'validateProjectConfig'
+  | 'writeProjectConfig'
+  | 'patchProjectConfig'
   | 'listWorkspaces'
   | 'addWorkspace'
   | 'updateWorkspace'
@@ -51,6 +58,10 @@ export function createLocalApi({
       return project
     },
     removeProject: (projectId) => workspaces.removeProject(projectId),
+    readProjectConfig: (projectId) => projectConfig.read(projectId),
+    validateProjectConfig: (content) => projectConfig.validate(content),
+    writeProjectConfig: (projectId, content) => projectConfig.write(projectId, content),
+    patchProjectConfig: (projectId, patch) => projectConfig.patch(projectId, patch),
     listWorkspaces: () => workspaces.list(),
     addWorkspace: (path, depth) => workspaces.add(path, depth),
     updateWorkspace: (workspaceId, patch) => workspaces.update(workspaceId, patch),
