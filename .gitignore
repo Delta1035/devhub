@@ -14,6 +14,7 @@ dependency-audit.json
 .env.*
 !.env.example
 .claude/settings.local.json
+.qoder/settings.local.json
 target/
 .codex
 .workbuddy

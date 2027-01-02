@@ -140,6 +140,7 @@ M6 多平台仓库管理器：
 - #187 已完成：停止脚本或终端后不再残留占端口的守护进程（nginx 把 SIGHUP 当作重载，会比根进程活得久）。停止结束时对整个会话补一次 SIGTERM → SIGKILL 清扫，自然退出的运行不清扫；`pnpm check` 与 `pnpm e2e` 通过。
 - #188 已完成（PR #195）：自动更新错误区分检查/下载/安装阶段（`UpdateStatus.phase`），UI 按阶段显示「检查失败 / 下载失败 / 安装失败」并支持安装失败后直接重试与 Linux deb 手动 `sudo dpkg -i` 命令提示；接入 `autoUpdater.logger` 保留真实 `pkexec` stderr 并附加到错误摘要。
 - #60 第一/二步已完成（待 Linux 长时间运行观测）：主进程接入 `crashReporter.start({ uploadToServer: false })`、零依赖轮转文件日志（`userData/logs/main.log`，5MB × 5，`console.*` 同步落盘）、`uncaughtException`/`unhandledRejection`、`render-process-gone`（防循环自动 reload）/`child-process-gone`、启动前异常退出与最新 minidump 检测，以及每 5 分钟内存与核心资源（运行数/pty/监听器/SSE）采样。
+- #220 已实现，待验收（Windows 实机 toast 与 Ubuntu 未人工确认）：端口冲突默认「报告冲突」——项目设置「端口与健康检查」不再用假的本地 state，改绑真实 `settings.portConflictPolicy`（与设置页同一项，远程客户端只读），并消费 `settings-updated` 同步缓存；core 新增 `run-blocked` 事件（`run-manager` 两个抛错点 + `reportPortConflict` 复核上报），主进程据此发系统原生通知（点击聚焦窗口、15 秒去重、无通知服务时降级），应用内通知中心同步保留（ADR 0040）。`pnpm e2e` 87 通过 / 3 跳过，含 `ports.spec.ts` 新增的通知中心断言。
 
 桌面 MVP 发布：
 
@@ -180,3 +181,5 @@ GPUI 实验原型：
 - 发布：安装包不做签名（已决定，Windows SmartScreen 会提示）；v0.1.2 及更早版本没有 latest.yml，需手动升级一次
 - 自制标题栏：Win11 悬停最大化按钮的贴靠布局菜单不再出现
 - 端口推断是启发式的：脚本里没写端口、也不是已知工具时默认应用 `alive` 存活检测（稳定存活 2000ms 即就绪），可在 `.devhub.yaml` 中写 `port` 或显式配置 `health` 探针覆盖
+- 运行历史的「最近 7 天」只是文案：core 按每脚本保留最近 20 次记录（`runHistoryLimit`），没有时间维度过滤；真正的范围筛选见 #224
+- 项目设置里「启动前检查端口占用」「重复运行同名脚本时」「日志自动滚动」仍是 `useState` + toast 的假开关，不落盘也不影响 core（#220 只把端口面板改绑了真实设置）；见 #225

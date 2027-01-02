@@ -10,6 +10,7 @@ import { registerUpdater } from './updater'
 import { createMainWindow } from './window'
 import { registerWindowControls } from './window-controls'
 import { createTray } from './tray'
+import { subscribeSystemNotifications } from './system-notifications'
 import { acquireSingleInstanceLock } from './single-instance'
 import { createElectronCredentialVault } from './repository-token-vault'
 
@@ -125,6 +126,8 @@ if (singleInstance.status !== 'primary') {
     core.subscribe((event) => {
       if (event.type === 'settings-updated') closeAction = event.settings.closeAction
     })
+    // Blocked starts are notified on the machine that runs them, from the core event (ADR 0040).
+    subscribeSystemNotifications(core.subscribe, showMainWindow)
 
     tray = createTray({ show: showMainWindow, quit: () => app.quit() })
     showMainWindow()

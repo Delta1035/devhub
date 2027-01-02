@@ -39,6 +39,7 @@ function fixture(global: PortConflictPolicy, override?: PortConflictPolicy) {
       ok: true,
       value: [{ port: 8080, pid: 123, processName: 'node' }]
     },
+    reportPortConflict: { ok: true, value: undefined },
     startScript: { ok: true, value: run }
   }
   const client = createRemoteClient({
@@ -81,8 +82,9 @@ describe('remote script startup used by the mobile client', () => {
     await expect(startScriptWithPortPolicy(client.api, input)).rejects.toBeInstanceOf(
       PortConflictError
     )
+    // Reporting the conflict is how a phone-side refusal reaches the host's notification (ADR 0040).
     expect(requests.at(-1)).toEqual({
-      method: 'checkScriptPorts',
+      method: 'reportPortConflict',
       args: [input.projectId, input.scriptId]
     })
     expect(requests.some((request) => request.method === 'startScript')).toBe(false)
@@ -113,7 +115,7 @@ describe('remote script startup used by the mobile client', () => {
     await expect(startScriptWithPortPolicy(client.api, input)).rejects.toBeInstanceOf(
       PortConflictError
     )
-    expect(requests.at(-1)?.method).toBe('checkScriptPorts')
+    expect(requests.at(-1)?.method).toBe('reportPortConflict')
     expect(requests.some((request) => request.method === 'startScript')).toBe(false)
   })
 })
