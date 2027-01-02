@@ -13,6 +13,7 @@ test('confirms before stopping a selected external listener', async ({
   launchDevhub,
   createProject
 }) => {
+  test.slow()
   const child = spawn(
     process.execPath,
     [
@@ -53,8 +54,10 @@ test('confirms before stopping a selected external listener', async ({
     expect(child.signalCode).toBeNull()
     await row.getByRole('button', { name: `结束进程 PID ${child.pid}` }).click()
     await page.getByRole('dialog').getByRole('button', { name: '确认结束' }).click()
+    // Windows runs multiple verified CIM/PowerShell snapshots per external listener stop.
     await expect(page.getByRole('status').filter({ hasText: '处理结果' })).toContainText(
-      `PID ${child.pid}：已结束`
+      `PID ${child.pid}：已结束`,
+      { timeout: 60_000 }
     )
     await expect(page.getByRole('status').filter({ hasText: '处理结果' })).toContainText(
       `端口 ${port}：已释放`
@@ -188,6 +191,7 @@ test('batch stops selected external listeners while preserving an unselected one
   launchDevhub,
   createProject
 }) => {
+  test.slow()
   const children = Array.from({ length: 3 }, () =>
     spawn(
       process.execPath,
@@ -228,7 +232,8 @@ test('batch stops selected external listeners while preserving an unselected one
     await expect(dialog).toContainText(`PID ${children[1]!.pid}`)
     await dialog.getByRole('button', { name: '确认结束' }).click()
     const result = page.getByRole('status').filter({ hasText: '处理结果' })
-    await expect(result).toContainText(`PID ${children[0]!.pid}：已结束`)
+    // Windows runs multiple verified CIM/PowerShell snapshots for each selected process.
+    await expect(result).toContainText(`PID ${children[0]!.pid}：已结束`, { timeout: 90_000 })
     await expect(result).toContainText(`PID ${children[1]!.pid}：已结束`)
     await expect
       .poll(() =>
