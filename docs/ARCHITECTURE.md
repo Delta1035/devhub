@@ -104,7 +104,7 @@ React UI ──> @renderer/api ──> DevhubApi (packages/shared)
 - 后续方案的骨架：当前 Android 客户端是 Capacitor（`apps/mobile-capacitor`，ADR 0027）；Expo 客户端恢复开发时在此基础上继续。
 - 只共享 `packages/shared`（契约、`createRemoteClient`、`OutputCursor`、`stripAnsi`），UI 是独立的 React Native 页面，不复用 renderer。
 - `src/api/`：`remote.ts` 用 `expo/fetch`（可流式读取响应体，SSE 依赖它）实现 shared 的 `FetchFn`；原生 `TextDecoder` 不一定支持流式解码，`utf8-chunks.ts` 把跨分块的多字节字符留到下一块再解码。连接地址的解析（`readConnectForm`，解析地址或整段 `remoteConnectUrl`，ADR 0023）在 shared 的 `connect-input.ts` 中，与 Capacitor 连接页共用。`connection-provider.tsx` 启动时读取 secure-store 中保存的连接并调用 `session()` 校验，Token 被拒（401）时清除并回到连接页；`events.onReady` 时让全部查询失效（断线期间的事件不会补发）。
-- 页面由 `Stack.Protected` 按连接状态切换（`connect` ↔ 其余页面）。事件同步（`run-updated` / `run-removed` / `projects-updated`）在根布局挂载一次；日志页先订阅再取快照，快照到达前暂存实时片段，用 `OutputCursor` 拼接，`LogText` 去掉 ANSI 并按 `\r` 改写当前行，最多保留 128 KB。
+- 页面由 `Stack.Protected` 按连接状态切换（`connect` ↔ 其余页面）。事件同步（`run-updated` / `run-removed` / `projects-updated`）在根布局挂载一次；日志页先订阅再取快照，快照到达前暂存实时片段，用 `OutputCursor` 拼接，`LogText`（`packages/shared/src/log-text.ts`）去掉 ANSI 并按 `\r` 改写当前行，手机端最多保留 128 KB。
 - 手机端不提供交互式终端和本机专属操作（`local` / `terminal` 级别的方法）。
 - ESLint：`apps/mobile` 禁止 import Electron 和 Node 内置模块；`src/api` 之外禁止直接 import `expo/fetch`、`expo-secure-store`。可测试逻辑放在不依赖 React Native 的 `.ts` 文件中，用 Vitest 测试，纳入 `pnpm check`。
 - `android/` 由 `expo prebuild` 生成，不提交；明文 http 由 `expo-build-properties` 的 `usesCleartextTraffic` 开启。
@@ -206,7 +206,7 @@ Linux 已打包版本由 `APPIMAGE` 或 electron-builder 写入 `resources/packa
 - 历史由 `core/history/run-history.ts` 串行保存，脚本启动确认前写入运行记录；恢复中断时保留未知结束时间和退出码。`history-log-store.ts` 原子保存每个 runId 的日志，`history-output.ts` 保留最近 512 KB UTF-8 输出。每秒检查点、退出时刷新；记录淘汰或清理时同步移除日志（ADR 0015）。
 - renderer 的运行历史弹层提供清空与查看日志；日志对话框以纯文本显示，旧记录没有日志时显示不可用。移除项目清理其历史，并忽略仍在运行的旧进程之后发来的历史事件；不改变原有进程生命周期。
 
-- `features/groups/group-detail.tsx` 展示任务运行详情（包含 `GroupProgressBar` 分段进度条、`GroupStepCard` 步骤时间线卡片与 `GroupOutputPanel` 嵌入式任务输出面板，纯逻辑与时间/条件格式化由 `packages/shared/src/group-format.ts` 提供），App 管理项目与任务选择；日志入口携带具体 `runId` 切换到项目终端。
+- `features/groups/group-detail.tsx` 展示任务运行详情（包含 `GroupProgressBar` 分段进度条、`GroupStepCard` 步骤时间线卡片与 `GroupOutputPanel` 嵌入式任务输出面板，纯逻辑与时间/条件格式化由 `packages/shared/src/group-format.ts` 提供），App 管理项目与任务选择；日志入口携带具体 `runId` 切换到项目终端。步骤卡片默认只显示项目、脚本、耗时与状态，等待条件、状态消息、进程信息和输出由「步骤详情」按钮展开；展开后 `StepOutput`（`features/groups/step-output.ts`）按 `OutputCursor` 拼接快照与实时片段，并用 shared 的 `LogText` 转成纯文本显示该步骤运行的输出（最多保留 512 KB）。
 - `GroupRunState` 可选保存执行配置快照与每步 `reused` 标志，随最近结果持久化。流程状态与实时 Run / RunHealth 独立，停止使用最近执行配置，兼容旧历史（ADR 0006 补充）。
 - 新建或编辑的批量步骤以 `executionKind` 区分 `oneShot` 与 `persistent`：前者等待退出码 0，后者等待输出、端口、HTTP 或延时就绪，并在就绪后继续监听 Run 退出事件。并行与串行都使用这套判定；旧步骤缺少类型时保持旧执行语义，编辑保存后写入明确类型。步骤分别使用 `completed` / `ready` / `stopped` / `failed`，包含持续步骤的启动流程使用批量状态 `ready`；持续任务异常退出后批量状态转为 `failed`。
 - 「正在运行的批量任务」由 shared 的 `activeGroups(states, runs)` 从最近执行状态与实时 Run 推导（执行中，或执行结束但步骤的 `runId` 仍未退出），不新增 API；renderer 经 `features/groups/use-active-groups.ts` 用于侧栏常驻条、「批量」标签、标题栏与脚本行徽标。

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
-import { OutputCursor } from '@devhub/shared'
+import { LogText, OutputCursor } from '@devhub/shared'
 import { useDevhub } from '@/api'
-import { LogText } from './log-text'
 
 /**
  * The run's output as plain text, live. Subscribes before taking the snapshot and stitches both
@@ -14,7 +13,8 @@ export function useRunLog(runId: string): { text: string; error: string | null }
 
   useEffect(() => {
     const cursor = new OutputCursor()
-    const log = new LogText()
+    // Long logs are slow to lay out in a single `Text`; the desktop keeps the full 512 KB.
+    const log = new LogText(128 * 1024)
     let frame: ReturnType<typeof setTimeout> | null = null
     let cancelled = false
     const write = (data: string): void => {

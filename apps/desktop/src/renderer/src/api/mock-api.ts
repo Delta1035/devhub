@@ -55,6 +55,12 @@ export function createMockApi(): DevhubApi {
   const scheduleApi = createMockScheduleApi()
   let nextRunId = 100
 
+  /** The run of a step's script, if the mock has one; the real core records the same link. */
+  const runOf = (s: { projectId: string; scriptId: string }): string | undefined =>
+    runs.find(
+      (r) => r.kind === 'script' && r.projectId === s.projectId && r.scriptId === s.scriptId
+    )?.id
+
   return {
     ...createMockPromptApi(),
     ...createMockMcpApi(),
@@ -350,7 +356,9 @@ export function createMockApi(): DevhubApi {
         status: 'running',
         steps: (g?.steps ?? []).map((step, idx) => ({
           stepId: step.id,
-          state: idx === 0 ? 'running' : 'pending'
+          state: idx === 0 ? 'running' : 'pending',
+          // As in the real core, a started step points at the run of its script.
+          ...(idx === 0 && runOf(step) ? { runId: runOf(step) } : {})
         }))
       }
       mockEvents.emit({ type: 'group-updated', state })
@@ -365,10 +373,7 @@ export function createMockApi(): DevhubApi {
           group: g,
           status: 'stopped',
           finishedAt: new Date().toISOString(),
-          steps: (g?.steps ?? []).map((step) => ({
-            stepId: step.id,
-            state: 'cancelled'
-          }))
+          steps: (g?.steps ?? []).map((step) => ({ stepId: step.id, state: 'cancelled' }))
         }
       })
     },
@@ -381,7 +386,8 @@ export function createMockApi(): DevhubApi {
           status: 'running',
           steps: (g?.steps ?? []).map((step, idx) => ({
             stepId: step.id,
-            state: idx === 0 ? 'done' : idx === 1 ? 'running' : 'pending'
+            state: idx === 0 ? 'done' : idx === 1 ? 'running' : 'pending',
+            ...(idx < 2 && runOf(step) ? { runId: runOf(step) } : {})
           }))
         }
       ]

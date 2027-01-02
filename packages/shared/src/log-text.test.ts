@@ -42,7 +42,7 @@ describe('LogText', () => {
   })
 
   it('drops whole old lines past the cap', () => {
-    const log = new LogText()
+    const log = new LogText(128 * 1024)
     const line = 'x'.repeat(1023) + '\n'
     for (let i = 0; i < 200; i++) log.append(line)
     log.append('tail')
@@ -50,5 +50,12 @@ describe('LogText', () => {
     expect(log.text.startsWith('x')).toBe(true)
     expect(log.text.split('\n')[0]).toHaveLength(1023)
     expect(log.text.endsWith('\ntail')).toBe(true)
+  })
+
+  it('keeps everything when no cap is given', () => {
+    const log = new LogText()
+    const line = 'x'.repeat(1023) + '\n'
+    for (let i = 0; i < 200; i++) log.append(line)
+    expect(log.text).toBe(line.repeat(200))
   })
 })
