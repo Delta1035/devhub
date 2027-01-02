@@ -97,6 +97,36 @@ describe('script port replacement', () => {
     expect(harness.killer.interrupt).not.toHaveBeenCalled()
   })
 
+  it('emits run-blocked for the host to notify, on both refusal paths', async () => {
+    const reporting = harness.makeManager({
+      scripts,
+      portConflictPolicy: async () => 'error',
+      portConflicts: async () => [occupied]
+    })
+    await expect(reporting.start('p1', first.id)).rejects.toMatchObject({ code: 'PORT_IN_USE' })
+    expect(harness.events).toContainEqual({
+      type: 'run-blocked',
+      reason: 'port-conflict',
+      projectId: project.id,
+      scriptId: first.id,
+      scriptName: first.name,
+      conflicts: [occupied]
+    })
+
+    const failing = harness.makeManager({
+      scripts,
+      portConflictPolicy: async () => 'terminate',
+      portConflicts: async () => [occupied],
+      releasePorts: async () => undefined
+    })
+    await expect(failing.start('p1', second.id)).rejects.toMatchObject({
+      code: 'PORT_RELEASE_FAILED'
+    })
+    expect(harness.events).toContainEqual(
+      expect.objectContaining({ type: 'run-blocked', reason: 'port-release-failed' })
+    )
+  })
+
   it('stops a managed service reserving the port before it has started listening', async () => {
     harness.killer.interrupt.mockImplementation((pty) => {
       harness.ptys.find((candidate) => candidate.pid === pty.pid)?.emitExit(0)

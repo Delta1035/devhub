@@ -43,6 +43,7 @@ function fixture(global: PortConflictPolicy = 'error', override?: PortConflictPo
       warnings: []
     }),
     checkScriptPorts: vi.fn<DevhubApi['checkScriptPorts']>().mockResolvedValue([conflict]),
+    reportPortConflict: vi.fn<DevhubApi['reportPortConflict']>().mockResolvedValue(undefined),
     startScript: vi.fn<DevhubApi['startScript']>().mockResolvedValue(run)
   }
   return api
@@ -58,6 +59,7 @@ describe('startScript', () => {
     expect(api.getSettings).toHaveBeenCalledOnce()
     expect(api.listScripts).toHaveBeenCalledWith(input.projectId)
     expect(api.checkScriptPorts).toHaveBeenCalledWith(input.projectId, input.scriptId)
+    expect(api.reportPortConflict).toHaveBeenCalledWith(input.projectId, input.scriptId)
     expect(api.startScript).not.toHaveBeenCalled()
   })
 
@@ -65,6 +67,7 @@ describe('startScript', () => {
     const api = fixture()
     api.checkScriptPorts.mockResolvedValue([])
     await expect(startScript(api, input)).resolves.toEqual(run)
+    expect(api.reportPortConflict).not.toHaveBeenCalled()
     expect(api.checkScriptPorts.mock.invocationCallOrder[0]).toBeLessThan(
       api.startScript.mock.invocationCallOrder[0]!
     )
@@ -134,8 +137,19 @@ describe('startScript', () => {
     expect(api.getSettings).not.toHaveBeenCalled()
     expect(api.listScripts).not.toHaveBeenCalled()
     expect(api.checkScriptPorts).not.toHaveBeenCalled()
+    expect(api.reportPortConflict).not.toHaveBeenCalled()
     expect(api.startScript).toHaveBeenCalledWith(input.projectId, input.scriptId, {
       ignorePortConflicts: true
     })
+  })
+
+  it('still fails the start the same way when the host cannot be reached to report', async () => {
+    const api = fixture()
+    api.reportPortConflict.mockRejectedValue(new Error('offline'))
+    await expect(startScript(api, input)).rejects.toMatchObject({
+      name: 'PortConflictError',
+      conflicts: [conflict]
+    })
+    expect(api.reportPortConflict).toHaveBeenCalledOnce()
   })
 })

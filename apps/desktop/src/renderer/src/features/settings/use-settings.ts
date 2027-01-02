@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import {
   useMutation,
   useQuery,
@@ -7,12 +7,30 @@ import {
   type UseQueryResult
 } from '@tanstack/react-query'
 import type { Settings, SettingsPatch } from '@devhub/shared'
-import { api } from '@renderer/api'
+import { api, events } from '@renderer/api'
 
 const settingsKey = ['settings'] as const
 
 export function useSettings(): UseQueryResult<Settings> {
   return useQuery({ queryKey: settingsKey, queryFn: () => api.getSettings() })
+}
+
+/**
+ * Keeps every settings editor in sync, including changes made by another client
+ * (a phone, or the desktop while the PWA is open). Mount once, near the app root.
+ */
+export function useSettingsEventsSync(): void {
+  const queryClient = useQueryClient()
+  useEffect(
+    () =>
+      events.subscribe((event) => {
+        if (event.type !== 'settings-updated') return
+        queryClient.setQueryData(settingsKey, event.settings)
+        void queryClient.invalidateQueries({ queryKey: ['editors'] })
+        void queryClient.invalidateQueries({ queryKey: ['shells'] })
+      }),
+    [queryClient]
+  )
 }
 
 export function useUpdateSettings(): UseMutationResult<Settings, Error, SettingsPatch> {
