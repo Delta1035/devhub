@@ -1,6 +1,12 @@
 import { useState } from 'react'
 import { Download, FileText, History, RotateCw, Trash2 } from 'lucide-react'
-import type { Project, RunRecord, Script } from '@devhub/shared'
+import {
+  filterRunRecordsByRange,
+  type Project,
+  type RunHistoryRange,
+  type RunRecord,
+  type Script
+} from '@devhub/shared'
 import { api } from '@renderer/api'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
@@ -35,6 +41,7 @@ interface ProjectHistoryTabProps {
 export function ProjectHistoryTab({ project, scripts }: ProjectHistoryTabProps): React.JSX.Element {
   const [selectedScriptId, setSelectedScriptId] = useState<string>(scripts[0]?.id ?? '')
   const [statusFilter, setStatusFilter] = useState<RunStatusFilter>('all')
+  const [rangeFilter, setRangeFilter] = useState<RunHistoryRange>('all')
   const [viewLogRecord, setViewLogRecord] = useState<RunRecord | null>(null)
   const [activeRecord, setActiveRecord] = useState<RunRecord | null>(null)
 
@@ -43,8 +50,9 @@ export function ProjectHistoryTab({ project, scripts }: ProjectHistoryTabProps):
   const clearHistory = useClearRunHistory(project.id, selectedScript?.id ?? '')
 
   const rawRecords = history.data ?? []
-  const counts = countRunOutcomes(rawRecords)
-  const filteredRecords = filterRunRecords(rawRecords, statusFilter)
+  const rangeRecords = filterRunRecordsByRange(rawRecords, rangeFilter)
+  const counts = countRunOutcomes(rangeRecords)
+  const filteredRecords = filterRunRecords(rangeRecords, statusFilter)
 
   const handleRerun = (record: RunRecord): void => {
     api.startScript(record.projectId, record.scriptId).catch(() => undefined)
@@ -105,11 +113,13 @@ export function ProjectHistoryTab({ project, scripts }: ProjectHistoryTabProps):
           selectedScriptId={selectedScript?.id ?? ''}
           counts={counts}
           statusFilter={statusFilter}
+          rangeFilter={rangeFilter}
           onScriptSelect={(scriptId) => {
             setSelectedScriptId(scriptId)
             setActiveRecord(null)
           }}
           onStatusFilterChange={setStatusFilter}
+          onRangeFilterChange={setRangeFilter}
         />
 
         {/* History Table */}

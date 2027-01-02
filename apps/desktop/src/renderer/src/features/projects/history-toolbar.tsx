@@ -1,5 +1,10 @@
-import { ArrowDownWideNarrow, Calendar, ChevronDown } from 'lucide-react'
-import { runHistoryLimit, type Script } from '@devhub/shared'
+import { ArrowDownWideNarrow, ChevronDown } from 'lucide-react'
+import {
+  runHistoryLimit,
+  runHistoryRangeLabels,
+  type RunHistoryRange,
+  type Script
+} from '@devhub/shared'
 import { Button } from '@renderer/components/ui/button'
 import {
   DropdownMenu,
@@ -17,9 +22,13 @@ interface HistoryToolbarProps {
   selectedScriptId: string
   counts: RunOutcomeCounts
   statusFilter: RunStatusFilter
+  rangeFilter: RunHistoryRange
   onScriptSelect: (scriptId: string) => void
   onStatusFilterChange: (filter: RunStatusFilter) => void
+  onRangeFilterChange: (range: RunHistoryRange) => void
 }
+
+const rangeOptions: RunHistoryRange[] = ['24h', '7d', '30d', 'all']
 
 const activeSegmentClass: Record<RunStatusFilter, string> = {
   all: 'bg-secondary text-foreground',
@@ -28,14 +37,16 @@ const activeSegmentClass: Record<RunStatusFilter, string> = {
   stopped: 'bg-secondary text-foreground'
 }
 
-/** Script picker, outcome filter and the two static hints, on one compact line. */
+/** Script picker, outcome filter and time range filter, on one compact line. */
 export function HistoryToolbar({
   scripts,
   selectedScriptId,
   counts,
   statusFilter,
+  rangeFilter,
   onScriptSelect,
-  onStatusFilterChange
+  onStatusFilterChange,
+  onRangeFilterChange
 }: HistoryToolbarProps): React.JSX.Element {
   const selected = scripts.find((script) => script.id === selectedScriptId)
 
@@ -97,21 +108,44 @@ export function HistoryToolbar({
         ))}
       </div>
 
+      <span aria-hidden="true" className="h-4 w-px bg-border" />
+
+      <div
+        role="group"
+        aria-label="按时间范围筛选"
+        title={`在每个脚本保留的最近 ${runHistoryLimit} 次运行内按开始时间筛选`}
+        className="flex items-center gap-0.5"
+      >
+        {rangeOptions.map((range) => {
+          const label = runHistoryRangeLabels[range]
+          return (
+            <button
+              key={range}
+              type="button"
+              aria-pressed={rangeFilter === range}
+              title={label.full}
+              onClick={() => onRangeFilterChange(range)}
+              className={cn(
+                'rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors',
+                rangeFilter === range
+                  ? 'bg-secondary text-foreground'
+                  : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground'
+              )}
+            >
+              {label.short}
+            </button>
+          )
+        })}
+      </div>
+
       <div className="flex-1" />
 
       <span
         className="flex items-center text-muted-foreground/80"
-        title="按开始时间倒序"
+        title={`按开始时间倒序，每个脚本保留最近 ${runHistoryLimit} 次运行`}
         aria-label="按开始时间倒序"
       >
         <ArrowDownWideNarrow className="size-3.5" />
-      </span>
-      <span
-        className="flex items-center text-muted-foreground/80"
-        title={`每个脚本保留最近 ${runHistoryLimit} 次运行与完整日志，DevHub 重启后依然可查`}
-        aria-label={`每个脚本保留最近 ${runHistoryLimit} 次运行`}
-      >
-        <Calendar className="size-3.5" />
       </span>
     </div>
   )
