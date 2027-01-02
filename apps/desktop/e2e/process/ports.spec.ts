@@ -36,7 +36,7 @@ test('warns before starting a script whose port is taken, and can start it anywa
   await expect(row.getByText(`端口 ${port}`)).toBeVisible()
 
   await page.getByRole('button', { name: '运行 dev' }).click()
-  const alert = page.getByRole('alert').filter({ hasText: '端口已被占用' })
+  const alert = page.getByRole('dialog').filter({ hasText: '端口已被占用' })
   await expect(alert).toContainText(`端口 ${port} 已被`)
   await expect(alert).toContainText(`PID ${blocker.pid}`)
   // The same conflict reaches the notification centre, and the OS through the main process
@@ -82,7 +82,7 @@ test('the global terminate policy replaces a real listener through the run butto
   await page.getByRole('button', { name: '运行 web' }).click()
   await expect.poll(() => httpBody(blocker.port)).toBe('replacement')
   await expect.poll(() => hasExited(blocker)).toBe(true)
-  await expect(page.getByRole('alert').filter({ hasText: '端口已被占用' })).toBeHidden()
+  await expect(page.getByRole('dialog').filter({ hasText: '端口已被占用' })).toBeHidden()
   expect(hasExited(unrelated)).toBe(false)
   expect(await httpBody(unrelated.port)).toBe('unrelated server')
 
@@ -115,7 +115,7 @@ test('global termination preserves the holder of an inferred npm port', async ({
   await expect(row.getByText(`端口 ${blocker.port}`)).toBeVisible()
 
   await page.getByRole('button', { name: '运行 dev' }).click()
-  const alert = page.getByRole('alert').filter({ hasText: '端口已被占用' })
+  const alert = page.getByRole('dialog').filter({ hasText: '端口已被占用' })
   await expect(alert).toContainText(`端口 ${blocker.port} 已被`)
   await expect(alert).toContainText(`PID ${blocker.pid}`)
   await expect(alert.getByRole('button', { name: '仍然启动' })).toBeVisible()
