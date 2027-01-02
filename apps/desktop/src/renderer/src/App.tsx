@@ -195,6 +195,8 @@ function App(): React.JSX.Element {
                 requestedRunId={requestedRunId}
                 onSelectProject={selectProject}
                 onOpenRun={openRun}
+                onOpenBatch={selectBatch}
+                onOpenSettings={openSettings}
               />
             ) : activeView === 'groups' ? (
               <BatchWorkspace

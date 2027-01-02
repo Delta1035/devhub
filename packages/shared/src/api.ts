@@ -3,6 +3,9 @@ import type {
   EditorInfo,
   OrphanedRun,
   PortConflict,
+  ProjectConfigFile,
+  ProjectConfigPatch,
+  ProjectConfigValidation,
   StartScriptOptions,
   Project,
   ProjectScripts,
@@ -69,6 +72,14 @@ export interface DevhubApi {
   setProjectPinned(projectId: string, pinned: boolean): Promise<Project>
   /** A project discovered in a workspace is also excluded there, so rescans do not re-add it. */
   removeProject(projectId: string): Promise<void>
+  /** The project's `.devhub.yaml` as it is on disk (ADR 0008). */
+  readProjectConfig(projectId: string): Promise<ProjectConfigFile>
+  /** Checks YAML text against the config format without touching any file. */
+  validateProjectConfig(content: string): Promise<ProjectConfigValidation>
+  /** Replaces the project's `.devhub.yaml`; invalid text is refused and nothing is written. */
+  writeProjectConfig(projectId: string, content: string): Promise<ProjectConfigFile>
+  /** Changes `start` or `env` in the file, keeping comments and everything else as written. */
+  patchProjectConfig(projectId: string, patch: ProjectConfigPatch): Promise<ProjectConfigFile>
   listWorkspaces(): Promise<WorkspaceView[]>
   /** Registers a directory and adds the projects found in it (direct children by default). */
   addWorkspace(path: string, depth?: number): Promise<WorkspaceView>
@@ -227,6 +238,10 @@ export const devhubApiMethods = [
   'addProject',
   'setProjectPinned',
   'removeProject',
+  'readProjectConfig',
+  'validateProjectConfig',
+  'writeProjectConfig',
+  'patchProjectConfig',
   'listWorkspaces',
   'addWorkspace',
   'updateWorkspace',

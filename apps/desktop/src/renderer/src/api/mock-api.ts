@@ -27,6 +27,7 @@ import { createMockRepositoryApi } from './mock-repositories'
 import { createMockPromptApi } from './mock-prompts'
 import { createMockMcpApi } from './mock-mcp'
 import { createMockSkillApi } from './mock-skills'
+import { createMockProjectConfigApi } from './mock-project-config'
 import {
   mockAddWorkspace,
   mockGetAppInfo,
@@ -58,6 +59,7 @@ export function createMockApi(): DevhubApi {
     ...createMockPromptApi(),
     ...createMockMcpApi(),
     ...createMockSkillApi(),
+    ...createMockProjectConfigApi(() => projects),
     getAppInfo: mockGetAppInfo,
     async listProjects(): Promise<Project[]> {
       return [...projects]

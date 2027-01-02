@@ -57,7 +57,7 @@ export function TerminalPanel({
   const handleClearTerminal = (): void => {
     if (active) {
       try {
-        getTerminalSession(active.id).terminal.clear()
+        getTerminalSession(active.id, active.projectId).terminal.clear()
       } catch {
         // Ignore if session not mounted yet
       }
@@ -67,7 +67,7 @@ export function TerminalPanel({
   const handleCopyTerminal = (): void => {
     if (active) {
       try {
-        const session = getTerminalSession(active.id)
+        const session = getTerminalSession(active.id, active.projectId)
         let text = session.terminal.getSelection()
         if (!text) {
           session.terminal.selectAll()
@@ -229,6 +229,7 @@ export function TerminalPanel({
             <RunTerminal
               key={active.id}
               runId={active.id}
+              projectId={active.projectId}
               acceptsInput={active.status !== 'exited'}
             />
           </Suspense>

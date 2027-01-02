@@ -48,6 +48,32 @@ scripts:
     ])
   })
 
+  it('passes a script env to the script and accepts the project-wide sections', async () => {
+    await write(
+      [
+        'env:',
+        '  inherit: false',
+        '  values: { NODE_ENV: development }',
+        'start:',
+        '  checkPorts: false',
+        '  duplicate: restart',
+        'scripts:',
+        '  web:',
+        '    command: vite',
+        '    env: { DEBUG: "api:*", EMPTY: "" }',
+        ''
+      ].join('\n')
+    )
+    await expect(detect()).resolves.toMatchObject([
+      { id: 'custom:web', env: { DEBUG: 'api:*', EMPTY: '' } }
+    ])
+  })
+
+  it('refuses a variable name that is not valid', async () => {
+    await write('scripts:\n  web:\n    command: vite\n    env: { "1BAD": x }\n')
+    await expect(detect()).rejects.toThrow('scripts.web.env.1BAD 中有不合法的变量名')
+  })
+
   it('infers ports from the command when none is given', async () => {
     await write('scripts:\n  web:\n    command: npx vite --port 5180\n')
     await expect(detect()).resolves.toMatchObject([{ ports: [5180], portsInferred: true }])

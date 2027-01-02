@@ -18,6 +18,7 @@ import type { ScriptService } from '../scripts/script-service'
 import type { ShellLocator } from '../shells/shell-locator'
 import type { ManagedPortRun } from '../ports/port-releaser'
 import { createProcessCwdReader, type ReadProcessCwds } from './process-cwd'
+import { scriptEnv } from './script-env'
 import type { ProcessKiller } from './process-killer'
 import { shellInvocation, type PtySpawner } from './pty'
 import {
@@ -150,11 +151,20 @@ export function createRunManager({
     scriptId: unknown,
     rawOptions?: unknown
   ): Promise<Run> => {
-    const { project, script } = await scripts.find(projectId, scriptId)
+    const {
+      project,
+      script,
+      env: projectEnv,
+      start: behavior
+    } = await scripts.find(projectId, scriptId)
     const options = startOptions.safeParse(rawOptions ?? {})
     if (!options.success) throw new DevhubError('INVALID_INPUT', '启动选项无效')
     const runEnv = definedEnv(await resolveEnv())
     const policy = script.portConflictPolicy ?? (await portConflictPolicy())
+    // A project may turn the port check off, the same as the user choosing "start anyway".
+    const skipPortCheck = options.data.ignorePortConflicts || !behavior.checkPorts
+    // With the check off there is nothing to release either; "start anyway" keeps releasing.
+    const releaseFirst = policy === 'terminate' && !script.portsInferred && behavior.checkPorts
     return launches.run(
       [`script:${project.id}:${script.id}`, ...(script.ports ?? []).map((port) => `port:${port}`)],
       async () => {
@@ -165,11 +175,21 @@ export function createRunManager({
           ({ run }) =>
             run.kind === 'script' && run.projectId === project.id && run.scriptId === script.id
         )
-        if (previous.some(({ run }) => run.status !== 'exited')) {
-          throw new DevhubError('SCRIPT_ALREADY_RUNNING', `${script.name} 已在运行`)
+        // An active run is replaced, kept or refused, as the project's `start.duplicate` says.
+        const active = previous.filter(({ run }) => run.status !== 'exited')
+        if (active.length > 0) {
+          if (behavior.duplicate === 'error') {
+            throw new DevhubError('SCRIPT_ALREADY_RUNNING', `${script.name} 已在运行`)
+          }
+          if (behavior.duplicate === 'reuse') {
+            // Entries are kept in start order, so the last one is the current run.
+            const latest = active.at(-1)
+            if (latest) return snapshotRun(latest)
+          }
+          for (const entry of active) await stopEntry(entry)
         }
 
-        if (policy === 'terminate' && !script.portsInferred) {
+        if (releaseFirst) {
           // Also stop a managed service that has reserved the port but has not bound it yet.
           const sharing = [...entries.values()].filter(
             ({ run }) =>
@@ -190,7 +210,7 @@ export function createRunManager({
               `端口释放失败：${describePortConflicts(conflicts)}`
             )
           }
-        } else if (!options.data.ignorePortConflicts) {
+        } else if (!skipPortCheck) {
           const conflicts = await portConflicts(script)
           for (const entry of entries.values()) {
             if (entry.run.status === 'exited') continue
@@ -225,7 +245,7 @@ export function createRunManager({
           command: script.command,
           ...shellInvocation(script.command, platform, runEnv),
           cwd: script.cwd ? resolve(project.path, script.cwd) : project.path,
-          env: runEnv
+          env: scriptEnv(runEnv, platform, projectEnv, script.env)
         })
         scriptPorts.set(run.id, script.portsInferred ? [] : (script.ports ?? []))
         await afterScriptStart()

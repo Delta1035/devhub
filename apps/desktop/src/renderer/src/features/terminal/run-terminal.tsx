@@ -16,6 +16,8 @@ const mod = isMac ? '⌘' : 'Ctrl+'
 
 interface RunTerminalProps {
   runId: string
+  /** Its terminal preferences, such as following new output. */
+  projectId: string
   /** False once the run has exited: keystrokes have nowhere to go. */
   acceptsInput: boolean
 }
@@ -24,9 +26,13 @@ interface RunTerminalProps {
  * Shows a run's terminal. The xterm instance outlives this component (see terminal-sessions),
  * so unmounting on a tab switch keeps its screen, scrollback and selection.
  */
-export function RunTerminal({ runId, acceptsInput }: RunTerminalProps): React.JSX.Element {
+export function RunTerminal({
+  runId,
+  projectId,
+  acceptsInput
+}: RunTerminalProps): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
-  const session = useMemo(() => getTerminalSession(runId), [runId])
+  const session = useMemo(() => getTerminalSession(runId, projectId), [runId, projectId])
   const [searchOpen, setSearchOpen] = useState(false)
   const [hasSelection, setHasSelection] = useState(false)
   const touchScroll = useRef({ pointerId: -1, lastY: 0, remainder: 0 })
