@@ -6,6 +6,7 @@ import { api } from '@renderer/api'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
 import { useOpenProjectFolder } from '@renderer/features/projects/use-projects'
+import { classifyRunRecord, runDurationMs } from '@renderer/features/runs/run-record-status'
 import { formatDuration, formatStartTime } from './use-run-history'
 import { cn } from '@renderer/lib/utils'
 
@@ -35,12 +36,11 @@ export function RunDetailPanel({
   })
 
   const rawData = output.data?.data ?? ''
-  const isFailed = !record.stopped && record.exitCode !== 0 && record.exitCode !== null
-  const isStopped = record.stopped || record.status === 'interrupted'
+  const outcome = classifyRunRecord(record)
+  const isFailed = outcome === 'failed'
+  const isStopped = outcome === 'stopped'
 
-  const durationMs = record.endedAt
-    ? Math.max(0, new Date(record.endedAt).getTime() - new Date(record.startedAt).getTime())
-    : 0
+  const durationMs = runDurationMs(record)
 
   const lines = rawData.split('\n')
   const tailLines = lines.slice(-25)
