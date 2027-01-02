@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { DevhubError, type Project } from '@devhub/shared'
+import { DevhubError, defaultSettings, type Project, type Settings } from '@devhub/shared'
 import { createDefaultDetectors } from '../detectors/detect-scripts'
 import type { ScriptDetector } from '../detectors/types'
 import { createScriptService } from './script-service'
@@ -27,7 +27,8 @@ describe('createScriptService', () => {
 
   const makeService = (
     path: string,
-    detectors: ScriptDetector[] = createDefaultDetectors('linux')
+    detectors: ScriptDetector[] = createDefaultDetectors('linux'),
+    settings: Partial<Settings> = {}
   ) =>
     createScriptService({
       projects: {
@@ -36,7 +37,8 @@ describe('createScriptService', () => {
           return projectAt(path)
         }
       },
-      detectors
+      detectors,
+      settings: { get: async () => ({ ...defaultSettings, ...settings }) }
     })
 
   it('detects scripts in the project directory with the default detectors', async () => {
@@ -54,7 +56,9 @@ describe('createScriptService', () => {
           portsInferred: true
         }
       ],
-      warnings: []
+      warnings: [],
+      // Without a config file the project overrides nothing, so the settings decide (ADR 0042).
+      start: {}
     })
   })
 
@@ -103,7 +107,8 @@ describe('createScriptService', () => {
     await expect(service.list('p1')).resolves.toEqual({
       status: 'missing',
       scripts: [],
-      warnings: []
+      warnings: [],
+      start: {}
     })
     expect(called).toBe(false)
   })
@@ -132,14 +137,14 @@ describe('createScriptService', () => {
       ].join('\n')
     )
     await writeFile(join(dir, 'package.json'), JSON.stringify({ scripts: { dev: 'vite' } }))
-    const settings = {
+    const reported = {
       env: { inherit: false, values: { NODE_ENV: 'test' } },
-      start: { checkPorts: false, duplicate: 'restart' }
+      behavior: { checkPorts: false, duplicate: 'restart' }
     }
-    await expect(makeService(dir).find('p1', 'npm:dev')).resolves.toMatchObject(settings)
+    await expect(makeService(dir).find('p1', 'npm:dev')).resolves.toMatchObject(reported)
     // A script's own env stays on the script; the project settings are reported the same way.
     await expect(makeService(dir).find('p1', 'custom:mock')).resolves.toMatchObject({
-      ...settings,
+      ...reported,
       script: { command: 'node mock.js' }
     })
   })
@@ -149,7 +154,44 @@ describe('createScriptService', () => {
     await writeFile(join(dir, 'package.json'), JSON.stringify({ scripts: { dev: 'vite' } }))
     await expect(makeService(dir).find('p1', 'npm:dev')).resolves.toMatchObject({
       env: { inherit: true, values: {} },
-      start: { checkPorts: true, duplicate: 'error' }
+      behavior: { checkPorts: true, duplicate: 'error' }
+    })
+  })
+
+  describe('start behaviour (ADR 0042)', () => {
+    const write = async (yaml: string) => {
+      await writeFile(join(dir, '.devhub.yaml'), yaml)
+      await writeFile(join(dir, 'package.json'), JSON.stringify({ scripts: { dev: 'vite' } }))
+    }
+
+    it('follows the settings when the config file stays silent', async () => {
+      await write('scripts:\n  mock:\n    command: node mock.js\n')
+      const service = makeService(dir, undefined, {
+        checkPortsOnStart: false,
+        duplicateRunPolicy: 'restart'
+      })
+      await expect(service.find('p1', 'npm:dev')).resolves.toMatchObject({
+        behavior: { checkPorts: false, duplicate: 'restart' }
+      })
+      // `list` reports only the overrides, so the UI can show what a project changes.
+      await expect(service.list('p1')).resolves.toMatchObject({ start: {} })
+    })
+
+    it('lets each config field override the settings on its own', async () => {
+      await write('start:\n  duplicate: reuse\n')
+      const service = makeService(dir, undefined, { checkPortsOnStart: false })
+      await expect(service.find('p1', 'npm:dev')).resolves.toMatchObject({
+        behavior: { checkPorts: false, duplicate: 'reuse' }
+      })
+      await expect(service.list('p1')).resolves.toMatchObject({ start: { duplicate: 'reuse' } })
+    })
+
+    it('lets the config file switch the port check back on', async () => {
+      await write('start:\n  checkPorts: true\n')
+      const service = makeService(dir, undefined, { checkPortsOnStart: false })
+      await expect(service.find('p1', 'npm:dev')).resolves.toMatchObject({
+        behavior: { checkPorts: true }
+      })
     })
   })
 

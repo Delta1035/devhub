@@ -78,13 +78,15 @@ A script can override a project-wide variable with its own `env`. With `inherit:
 
 ## Start behaviour
 
-The top-level `start` section decides how the project's scripts start. It applies to single starts, batch tasks, schedules and phones alike:
+The top-level `start` section overrides how the project's scripts start. It applies to single starts, batch tasks, schedules and phones alike. A field you leave out follows this machine's default in Settings → Process, so the file only records what this project does differently:
 
 ```yaml
 start:
-  checkPorts: true # Default true. false starts scripts without checking their ports or stopping whoever holds them
-  duplicate: error # Starting a script that is already running: error (say so, the default), restart (stop it, then start), reuse (keep it)
+  checkPorts: true # false starts scripts without checking their ports or stopping whoever holds them; omitted it follows "check ports before starting"
+  duplicate: error # Starting a script that is already running: error (say so), restart (stop it, then start), reuse (keep it); omitted it follows the setting
 ```
+
+Project settings → Start behaviour marks each field as following the settings or overridden here, and choosing "follow settings" deletes that line from the file.
 
 DevHub keeps one run per script, so a second process of the same script is never started.
 

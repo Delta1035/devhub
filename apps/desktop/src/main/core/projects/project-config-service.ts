@@ -1,6 +1,6 @@
 import { writeFile as writeFileOnDisk } from 'fs/promises'
 import { join } from 'path'
-import { parseDocument } from 'yaml'
+import { parseDocument, YAMLMap, type Document } from 'yaml'
 import { z } from 'zod'
 import {
   DevhubError,
@@ -8,7 +8,8 @@ import {
   type Project,
   type ProjectConfigFile,
   type ProjectConfigPatch,
-  type ProjectConfigValidation
+  type ProjectConfigValidation,
+  type ProjectStartPatch
 } from '@devhub/shared'
 import {
   configFileNames,
@@ -82,6 +83,24 @@ function toFile(file: FileOnDisk, text: string): ProjectConfigFile {
 }
 
 const withFinalNewline = (text: string): string => (text.endsWith('\n') ? text : `${text}\n`)
+
+/**
+ * Writes the project's `start` overrides. A `null` removes one so the field follows the settings
+ * again (ADR 0042), and a section left without overrides is deleted rather than written empty.
+ */
+function patchStart(document: Document, start: ProjectStartPatch): void {
+  for (const key of ['checkPorts', 'duplicate'] as const) {
+    const value = start[key]
+    if (value === null) {
+      // `deleteIn` refuses a document with no map yet, which is exactly when there is nothing to remove.
+      if (document.hasIn(['start', key])) document.deleteIn(['start', key])
+    } else if (value !== undefined) {
+      document.setIn(['start', key], value)
+    }
+  }
+  const section = document.get('start', true)
+  if (section instanceof YAMLMap && section.items.length === 0) document.delete('start')
+}
 
 export function createProjectConfigService({
   projects,
@@ -157,14 +176,7 @@ export function createProjectConfigService({
       }
 
       const document = parseDocument(file.text ?? '')
-      if (patch.start) {
-        if (patch.start.checkPorts !== undefined) {
-          document.setIn(['start', 'checkPorts'], patch.start.checkPorts)
-        }
-        if (patch.start.duplicate !== undefined) {
-          document.setIn(['start', 'duplicate'], patch.start.duplicate)
-        }
-      }
+      if (patch.start) patchStart(document, patch.start)
       if (patch.env) {
         if (patch.env.inherit !== undefined) document.setIn(['env', 'inherit'], patch.env.inherit)
         if (patch.env.values !== undefined) document.setIn(['env', 'values'], patch.env.values)

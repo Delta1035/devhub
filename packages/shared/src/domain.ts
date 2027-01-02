@@ -26,17 +26,51 @@ export type EnvValues = z.infer<typeof envValuesSchema>
 export const duplicatePolicySchema = z.enum(['error', 'restart', 'reuse'])
 export type DuplicatePolicy = z.infer<typeof duplicatePolicySchema>
 
-/** How scripts of a project are started (`.devhub.yaml`, `start`). */
+/**
+ * How scripts of a project are started (`.devhub.yaml`, `start`). A field that is absent follows
+ * the machine-wide settings, so the file only records what this project does differently.
+ */
 export const projectStartSchema = z
   .object({
-    /** False starts scripts without checking whether their ports are taken. */
-    checkPorts: z.boolean().default(true),
+    /** Set to false to start without checking whether the script's ports are taken. */
+    checkPorts: z.boolean().optional(),
     /** `error` refuses, `restart` stops the running process first, `reuse` keeps it. */
-    duplicate: duplicatePolicySchema.default('error')
+    duplicate: duplicatePolicySchema.optional()
   })
   .strict()
 export type ProjectStart = z.infer<typeof projectStartSchema>
-export const defaultProjectStart = (): ProjectStart => ({ checkPorts: true, duplicate: 'error' })
+
+/**
+ * Change to a project's `start` overrides. `null` removes an override, so the field follows the
+ * settings again; a field that is absent from the patch stays as written.
+ */
+export const projectStartPatchSchema = z
+  .object({
+    checkPorts: z.boolean().nullable().optional(),
+    duplicate: duplicatePolicySchema.nullable().optional()
+  })
+  .strict()
+export type ProjectStartPatch = z.infer<typeof projectStartPatchSchema>
+
+/** What the core does when a script is started. */
+export interface StartBehavior {
+  checkPorts: boolean
+  duplicate: DuplicatePolicy
+}
+
+/**
+ * The project's `.devhub.yaml` wins over the machine-wide defaults (ADR 0042). `overrides` may be
+ * missing altogether: an older host does not report what its scripts' config files say.
+ */
+export function resolveStartBehavior(
+  defaults: StartBehavior,
+  overrides?: ProjectStart
+): StartBehavior {
+  return {
+    checkPorts: overrides?.checkPorts ?? defaults.checkPorts,
+    duplicate: overrides?.duplicate ?? defaults.duplicate
+  }
+}
 
 /** Project-wide environment variables for every script of the project (`.devhub.yaml`, `env`). */
 export const projectEnvSchema = z
@@ -130,7 +164,9 @@ export type ScriptWarning = z.infer<typeof scriptWarningSchema>
 export const projectScriptsSchema = z.object({
   status: z.enum(['ok', 'missing']),
   scripts: z.array(scriptSchema),
-  warnings: z.array(scriptWarningSchema)
+  warnings: z.array(scriptWarningSchema),
+  /** Read with the settings to know whether starting checks ports (ADR 0042). */
+  start: projectStartSchema.optional()
 })
 export type ProjectScripts = z.infer<typeof projectScriptsSchema>
 
@@ -227,9 +263,9 @@ export const projectConfigSchema = z
   .strict()
 export type ProjectConfig = z.infer<typeof projectConfigSchema>
 
-/** The `start` section of a config, with defaults filled in. */
+/** The `start` overrides a project's config file declares; unset fields follow the settings. */
 export function projectStartOf(config: ProjectConfig): ProjectStart {
-  return config.start ?? defaultProjectStart()
+  return config.start ?? {}
 }
 
 /** The `env` section of a config, with defaults filled in. */
@@ -241,10 +277,7 @@ export function projectEnvOf(config: ProjectConfig): ResolvedEnv {
 export const projectConfigPatchSchema = z
   .object({
     // Written out instead of `partial()`: a default would turn "not in the patch" into a value.
-    start: z
-      .object({ checkPorts: z.boolean().optional(), duplicate: duplicatePolicySchema.optional() })
-      .strict()
-      .optional(),
+    start: projectStartPatchSchema.optional(),
     env: z
       .object({ inherit: z.boolean().optional(), values: envValuesSchema.optional() })
       .strict()

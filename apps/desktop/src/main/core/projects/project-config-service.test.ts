@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { DevhubError, defaultProjectStart, type Project } from '@devhub/shared'
+import { DevhubError, type Project } from '@devhub/shared'
 import { createProjectConfigService } from './project-config-service'
 
 const project: Project = {
@@ -158,7 +158,7 @@ describe('createProjectConfigService', () => {
     it('adds start settings to an existing file and keeps comments and scripts', async () => {
       await writeFile(join(dir, '.devhub.yaml'), original)
       const file = await service().patch('p1', { start: { checkPorts: false } })
-      expect(file.config?.start).toEqual({ ...defaultProjectStart(), checkPorts: false })
+      expect(file.config?.start).toEqual({ checkPorts: false })
       const text = await readText()
       expect(text).toContain('# my scripts')
       expect(text).toContain('checkPorts: false')
@@ -176,6 +176,27 @@ describe('createProjectConfigService', () => {
       await service().patch('p1', { start: { checkPorts: false, duplicate: 'reuse' } })
       const file = await service().patch('p1', { start: { duplicate: 'error' } })
       expect(file.config?.start).toEqual({ checkPorts: false, duplicate: 'error' })
+    })
+
+    it('removes one start override and keeps the other', async () => {
+      await service().patch('p1', { start: { checkPorts: false, duplicate: 'reuse' } })
+      const file = await service().patch('p1', { start: { checkPorts: null } })
+      expect(file.config?.start).toEqual({ duplicate: 'reuse' })
+      expect(await readText()).not.toContain('checkPorts')
+    })
+
+    it('drops the start section when its last override is removed', async () => {
+      await service().patch('p1', { start: { checkPorts: false } })
+      const file = await service().patch('p1', { start: { checkPorts: null } })
+      expect(file.config?.start).toBeUndefined()
+      expect(await readText()).not.toContain('start')
+    })
+
+    it('removes an override the project never wrote without touching the rest', async () => {
+      await writeFile(join(dir, '.devhub.yaml'), original)
+      const file = await service().patch('p1', { start: { duplicate: null } })
+      expect(file.config?.start).toBeUndefined()
+      expect(await readText()).toContain('# my scripts')
     })
 
     it('sets the environment section and replaces its values', async () => {

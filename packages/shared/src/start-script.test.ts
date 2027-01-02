@@ -4,6 +4,7 @@ import {
   DevhubError,
   type DevhubApi,
   type PortConflictPolicy,
+  type ProjectStart,
   type Script
 } from './index'
 import { PortConflictError, startScriptWithPortPolicy as startScript } from './start-script'
@@ -31,16 +32,23 @@ const run = {
   startedAt: '2026-01-01T00:00:00.000Z'
 }
 
-function fixture(global: PortConflictPolicy = 'error', override?: PortConflictPolicy) {
+function fixture(
+  global: PortConflictPolicy = 'error',
+  override?: PortConflictPolicy,
+  start: ProjectStart = {},
+  checkPortsOnStart = defaultSettings.checkPortsOnStart
+) {
   const api = {
     getSettings: vi.fn<DevhubApi['getSettings']>().mockResolvedValue({
       ...defaultSettings,
-      portConflictPolicy: global
+      portConflictPolicy: global,
+      checkPortsOnStart
     }),
     listScripts: vi.fn<DevhubApi['listScripts']>().mockResolvedValue({
       status: 'ok',
       scripts: [{ ...script, ...(override ? { portConflictPolicy: override } : {}) }],
-      warnings: []
+      warnings: [],
+      start
     }),
     checkScriptPorts: vi.fn<DevhubApi['checkScriptPorts']>().mockResolvedValue([conflict]),
     reportPortConflict: vi.fn<DevhubApi['reportPortConflict']>().mockResolvedValue(undefined),
@@ -102,6 +110,27 @@ describe('startScript', () => {
       warnings: [],
       scripts: [{ ...script, portsInferred: true }]
     })
+    await expect(startScript(api, input)).rejects.toBeInstanceOf(PortConflictError)
+    expect(api.checkScriptPorts).toHaveBeenCalledOnce()
+    expect(api.startScript).not.toHaveBeenCalled()
+  })
+
+  it('skips the precheck when the setting turns port checking off', async () => {
+    const api = fixture('error', undefined, {}, false)
+    await expect(startScript(api, input)).resolves.toEqual(run)
+    expect(api.checkScriptPorts).not.toHaveBeenCalled()
+    expect(api.reportPortConflict).not.toHaveBeenCalled()
+    expect(api.startScript).toHaveBeenCalledOnce()
+  })
+
+  it('lets the project override turn the precheck off while the setting keeps it on', async () => {
+    const api = fixture('error', undefined, { checkPorts: false }, true)
+    await expect(startScript(api, input)).resolves.toEqual(run)
+    expect(api.checkScriptPorts).not.toHaveBeenCalled()
+  })
+
+  it('lets the project override keep the precheck on while the setting turns it off', async () => {
+    const api = fixture('error', undefined, { checkPorts: true }, false)
     await expect(startScript(api, input)).rejects.toBeInstanceOf(PortConflictError)
     expect(api.checkScriptPorts).toHaveBeenCalledOnce()
     expect(api.startScript).not.toHaveBeenCalled()

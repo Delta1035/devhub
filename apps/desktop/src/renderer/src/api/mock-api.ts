@@ -115,7 +115,7 @@ export function createMockApi(): DevhubApi {
     async listScripts(projectId: string): Promise<ProjectScripts> {
       const result = mockScripts[projectId]
       if (result) return result
-      return { status: 'ok', scripts: [], warnings: [] }
+      return { status: 'ok', scripts: [], warnings: [], start: {} }
     },
     async startScript(projectId: string, scriptId: string): Promise<Run> {
       const s = (mockScripts[projectId]?.scripts ?? []).find((x) => x.id === scriptId)

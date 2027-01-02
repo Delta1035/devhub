@@ -118,10 +118,6 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
     platform: env.platform
   })
 
-  const scripts = createScriptService({
-    projects,
-    detectors: createDefaultDetectors(env.platform)
-  })
   const projectConfig = createProjectConfigService({ projects })
 
   const events = createEventBus((error) => console.error('[core] event listener failed', error))
@@ -135,6 +131,8 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
     isFile,
     emit: (event) => events.emit(event)
   })
+  const detectors = createDefaultDetectors(env.platform)
+  const scripts = createScriptService({ projects, detectors, settings })
   // Read synchronously at every stop; kept current by the settings events.
   let stopGraceMs = 5000
   const applySettings = (value: { stopGraceSeconds: number }): void => {

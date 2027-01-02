@@ -65,9 +65,23 @@ test('settings apply at once and survive a restart', async ({ launchDevhub, crea
   await page.getByLabel('字号').press('Enter')
   await page.getByLabel('停止等待时间').fill('9')
   await page.getByLabel('停止等待时间').press('Enter')
+  // The start behaviour defaults live here and are what a project without overrides follows.
+  await page
+    .getByRole('radiogroup', { name: '启动前检查端口' })
+    .getByRole('radio', { name: '跳过' })
+    .click()
+  await page
+    .getByRole('radiogroup', { name: '脚本已在运行时再次启动' })
+    .getByRole('radio', { name: '沿用' })
+    .click()
   await expect
     .poll(() => page.evaluate(() => (window as unknown as DevhubWindow).devhub.getSettings()))
-    .toMatchObject({ defaultShell: chosen, stopGraceSeconds: 9 })
+    .toMatchObject({
+      defaultShell: chosen,
+      stopGraceSeconds: 9,
+      checkPortsOnStart: false,
+      duplicateRunPolicy: 'reuse'
+    })
 
   // Back to the project: "+" now opens the chosen shell, at the chosen font size.
   await page.getByRole('button', { name: '返回' }).click()
@@ -96,6 +110,10 @@ test('settings apply at once and survive a restart', async ({ launchDevhub, crea
   await expect(page.getByLabel('默认 shell')).toHaveValue(chosen)
   await expect(page.getByLabel('停止等待时间')).toHaveValue('9')
   await expect(page.getByLabel('字号')).toHaveValue('18')
+  // Restarting keeps the start behaviour defaults, so projects follow the same values again.
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as DevhubWindow).devhub.getSettings()))
+    .toMatchObject({ checkPortsOnStart: false, duplicateRunPolicy: 'reuse' })
 })
 
 test('a chosen editor path is used, and can be reset to auto-detection', async ({

@@ -151,12 +151,7 @@ export function createRunManager({
     scriptId: unknown,
     rawOptions?: unknown
   ): Promise<Run> => {
-    const {
-      project,
-      script,
-      env: projectEnv,
-      start: behavior
-    } = await scripts.find(projectId, scriptId)
+    const { project, script, env: projectEnv, behavior } = await scripts.find(projectId, scriptId)
     const options = startOptions.safeParse(rawOptions ?? {})
     if (!options.success) throw new DevhubError('INVALID_INPUT', '启动选项无效')
     const runEnv = definedEnv(await resolveEnv())

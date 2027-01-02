@@ -118,4 +118,28 @@ describe('remote script startup used by the mobile client', () => {
     expect(requests.at(-1)?.method).toBe('reportPortConflict')
     expect(requests.some((request) => request.method === 'startScript')).toBe(false)
   })
+
+  it('starts without a precheck when the project turned port checking off', async () => {
+    const { client, requests, responses } = fixture('error')
+    responses.listScripts = {
+      ok: true,
+      value: { status: 'ok', warnings: [], start: { checkPorts: false }, scripts: [script] }
+    }
+    await expect(startScriptWithPortPolicy(client.api, input)).resolves.toEqual(run)
+    expect(requests.map((request) => request.method)).toEqual([
+      'getSettings',
+      'listScripts',
+      'startScript'
+    ])
+  })
+
+  it('follows the host-wide setting when no project overrides it', async () => {
+    const { client, requests, responses } = fixture('error')
+    responses.getSettings = {
+      ok: true,
+      value: { ...defaultSettings, portConflictPolicy: 'error', checkPortsOnStart: false }
+    }
+    await expect(startScriptWithPortPolicy(client.api, input)).resolves.toEqual(run)
+    expect(requests.some((request) => request.method === 'checkScriptPorts')).toBe(false)
+  })
 })
