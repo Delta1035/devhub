@@ -1,5 +1,11 @@
 import { z } from 'zod'
-import { customShellIdSchema, portConflictPolicySchema, shellIdSchema } from './domain'
+import {
+  customShellIdSchema,
+  duplicatePolicySchema,
+  portConflictPolicySchema,
+  shellIdSchema,
+  type StartBehavior
+} from './domain'
 
 /** A shell the user added: any program run interactively in the project directory. */
 export const customShellSchema = z.object({
@@ -26,6 +32,10 @@ export const settingsSchema = z.object({
   stopGraceSeconds: z.number().int().min(1).max(60),
   /** Existing settings keep reporting conflicts until the user explicitly opts in. */
   portConflictPolicy: portConflictPolicySchema.default('error'),
+  /** Off means starting a script never looks at its ports; a project can override it. */
+  checkPortsOnStart: z.boolean().default(true),
+  /** What starting an already running script does, unless `.devhub.yaml` says otherwise. */
+  duplicateRunPolicy: duplicatePolicySchema.default('error'),
   /** Closing the window: keep running in the tray, or quit (stopping every run). */
   closeAction: z.enum(['tray', 'quit']),
   /** Defaults to none, so settings files written before this field existed still load. */
@@ -38,8 +48,15 @@ export const defaultSettings: Settings = {
   editorPaths: { vscode: null, idea: null },
   stopGraceSeconds: 5,
   portConflictPolicy: 'error',
+  checkPortsOnStart: true,
+  duplicateRunPolicy: 'error',
   closeAction: 'tray',
   customShells: []
+}
+
+/** The machine-wide start behaviour a project's `start` section is measured against. */
+export function startBehaviorOf(settings: Settings): StartBehavior {
+  return { checkPorts: settings.checkPortsOnStart, duplicate: settings.duplicateRunPolicy }
 }
 
 /**
@@ -50,6 +67,8 @@ export const settingsPatchSchema = settingsSchema
   .extend({
     editorPaths: settingsSchema.shape.editorPaths.partial(),
     portConflictPolicy: portConflictPolicySchema,
+    checkPortsOnStart: z.boolean(),
+    duplicateRunPolicy: duplicatePolicySchema,
     customShells: z.array(customShellSchema).max(10)
   })
   .partial()

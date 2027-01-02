@@ -1,4 +1,4 @@
-import { parse, parseDocument } from 'yaml'
+import { parse, parseDocument, YAMLMap } from 'yaml'
 import {
   projectConfigPatchSchema,
   projectConfigSchema,
@@ -86,12 +86,16 @@ export function createMockProjectConfigApi(projects: () => Project[]): ConfigApi
       projectConfigSchema.parse(parse(file.content) ?? {})
       const document = parseDocument(file.content)
       if (patch.start) {
-        if (patch.start.checkPorts !== undefined) {
-          document.setIn(['start', 'checkPorts'], patch.start.checkPorts)
+        for (const key of ['checkPorts', 'duplicate'] as const) {
+          const value = patch.start[key]
+          if (value === null) {
+            if (document.hasIn(['start', key])) document.deleteIn(['start', key])
+          } else if (value !== undefined) {
+            document.setIn(['start', key], value)
+          }
         }
-        if (patch.start.duplicate !== undefined) {
-          document.setIn(['start', 'duplicate'], patch.start.duplicate)
-        }
+        const section = document.get('start', true)
+        if (section instanceof YAMLMap && section.items.length === 0) document.delete('start')
       }
       if (patch.env) {
         if (patch.env.inherit !== undefined) document.setIn(['env', 'inherit'], patch.env.inherit)

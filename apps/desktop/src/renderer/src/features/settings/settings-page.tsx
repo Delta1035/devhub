@@ -308,6 +308,35 @@ function ProcessSection({ settings, save }: SectionProps): React.JSX.Element {
         </select>
       </SettingRow>
       <SettingRow
+        label="启动前检查端口"
+        description="关闭后直接启动：端口被占用时不再提示，也不会结束占用端口的进程。单个项目可在项目设置的「启动行为」里改回。"
+      >
+        <Segmented
+          label="启动前检查端口"
+          value={settings.checkPortsOnStart ? 'check' : 'skip'}
+          onChange={(value) => save({ checkPortsOnStart: value === 'check' })}
+          options={[
+            { value: 'check', label: '检查' },
+            { value: 'skip', label: '跳过' }
+          ]}
+        />
+      </SettingRow>
+      <SettingRow
+        label="脚本已在运行时再次启动"
+        description="「全部启动」、批量任务和定时任务遇到正在运行的脚本时的默认处理；单个项目可在项目设置的「启动行为」里覆盖。"
+      >
+        <Segmented
+          label="脚本已在运行时再次启动"
+          value={settings.duplicateRunPolicy}
+          onChange={(value) => save({ duplicateRunPolicy: value })}
+          options={[
+            { value: 'error', label: '提示已在运行' },
+            { value: 'restart', label: '重启' },
+            { value: 'reuse', label: '沿用' }
+          ]}
+        />
+      </SettingRow>
+      <SettingRow
         label="停止等待时间"
         htmlFor="settings-grace"
         description="停止脚本时先发送 Ctrl+C，超过这个时间仍未退出就强制结束整个进程树"

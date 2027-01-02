@@ -15,7 +15,7 @@ describe('script port replacement', () => {
   const second: Script = { ...first, id: 'custom:second', name: 'second', command: 'second' }
   const scripts = {
     async find(_projectId: unknown, scriptId: unknown) {
-      return { project, script: scriptId === first.id ? first : second, ...harness.behavior }
+      return { project, script: scriptId === first.id ? first : second, ...harness.resolved }
     }
   }
 
@@ -45,7 +45,7 @@ describe('script port replacement', () => {
     const manager = harness.makeManager({
       scripts: {
         find: async () => ({
-          ...harness.behavior,
+          ...harness.resolved,
           project,
           script: { ...first, portConflictPolicy: 'error' }
         })
@@ -85,7 +85,7 @@ describe('script port replacement', () => {
     const manager = harness.makeManager({
       scripts: {
         find: async () => ({
-          ...harness.behavior,
+          ...harness.resolved,
           project,
           script: { ...first, portsInferred: true }
         })
@@ -154,7 +154,7 @@ describe('script port replacement', () => {
     const manager = harness.makeManager({
       scripts: {
         find: async (_projectId, scriptId) => ({
-          ...harness.behavior,
+          ...harness.resolved,
           project,
           script: scriptId === first.id ? { ...first, portsInferred: true } : second
         })

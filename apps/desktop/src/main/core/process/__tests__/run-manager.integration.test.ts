@@ -3,7 +3,13 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { defaultProjectStart, defaultResolvedEnv, type Project, type Script } from '@devhub/shared'
+import {
+  defaultResolvedEnv,
+  defaultSettings,
+  startBehaviorOf,
+  type Project,
+  type Script
+} from '@devhub/shared'
 import { systemDeps, writeFileEnsuringDir } from '../../fs/system-deps'
 import { createShellLocator } from '../../shells/shell-locator'
 import { createProcessKiller } from '../process-killer'
@@ -98,7 +104,7 @@ describe.runIf(process.platform === 'win32' || process.platform === 'linux')(
         scripts: {
           find: async () => ({
             env: defaultResolvedEnv(),
-            start: defaultProjectStart(),
+            behavior: startBehaviorOf(defaultSettings),
             project,
             script
           })

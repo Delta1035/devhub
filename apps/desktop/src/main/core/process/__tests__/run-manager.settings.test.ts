@@ -78,28 +78,28 @@ describe('createRunManager with project settings', () => {
     })
 
     it('adds the project variables to every script of the project', async () => {
-      harness.behavior.env = project(true, { NODE_ENV: 'test' })
+      harness.resolved.env = project(true, { NODE_ENV: 'test' })
       await harness.makeManager().start('p1', 'npm:dev')
       expect(spawned[0]?.env).toEqual({ PATH: '/bin', NODE_ENV: 'test' })
     })
 
     it('leaves the system environment out when the project does not inherit it', async () => {
-      harness.behavior.env = project(false, { NODE_ENV: 'test' })
+      harness.resolved.env = project(false, { NODE_ENV: 'test' })
       await harness.makeManager().start('p1', 'npm:dev')
       expect(spawned[0]?.env).toEqual({ PATH: '/bin', NODE_ENV: 'test' })
     })
 
     it('reads the settings again at every start', async () => {
       const manager = harness.makeManager()
-      harness.behavior.env = project(true, { A: '1' })
+      harness.resolved.env = project(true, { A: '1' })
       await manager.start('p1', 'npm:dev')
-      harness.behavior.env = project(true, { A: '2' })
+      harness.resolved.env = project(true, { A: '2' })
       await manager.start('p1', 'npm:api')
       expect(spawned.map((spawn) => spawn.env.A)).toEqual(['1', '2'])
     })
   })
 
-  describe('start.checkPorts', () => {
+  describe('behavior.checkPorts', () => {
     const taken = async () => [{ port: 5173, pid: 7, processName: 'other' }]
 
     it('checks ports by default', async () => {
@@ -110,8 +110,8 @@ describe('createRunManager with project settings', () => {
       expect(spawned).toEqual([])
     })
 
-    it('starts without looking at the ports when the project turned the check off', async () => {
-      harness.behavior.start = { checkPorts: false, duplicate: 'error' }
+    it('starts without looking at the ports when the resolved behaviour turns the check off', async () => {
+      harness.resolved.behavior = { checkPorts: false, duplicate: 'error' }
       const portConflicts = vi.fn(taken)
       const releasePorts = vi.fn(async () => undefined)
       const run = await harness.makeManager({ portConflicts, releasePorts }).start('p1', 'npm:dev')
@@ -121,7 +121,7 @@ describe('createRunManager with project settings', () => {
     })
   })
 
-  describe('start.duplicate', () => {
+  describe('behavior.duplicate', () => {
     /** Starts `npm:dev` twice; the second start's error is returned instead of thrown. */
     const startTwice = async (): Promise<{ again: unknown; error: unknown }> => {
       const manager = harness.makeManager()
@@ -141,7 +141,7 @@ describe('createRunManager with project settings', () => {
     })
 
     it('keeps the running process and reports it', async () => {
-      harness.behavior.start = { checkPorts: true, duplicate: 'reuse' }
+      harness.resolved.behavior = { checkPorts: true, duplicate: 'reuse' }
       const { again, error } = await startTwice()
       expect(error).toBeUndefined()
       expect(again).toMatchObject({ id: 'run-1', status: 'running' })
@@ -150,7 +150,7 @@ describe('createRunManager with project settings', () => {
     })
 
     it('stops the running process first, then starts a new one', async () => {
-      harness.behavior.start = { checkPorts: true, duplicate: 'restart' }
+      harness.resolved.behavior = { checkPorts: true, duplicate: 'restart' }
       const manager = harness.makeManager()
       const first = await manager.start('p1', 'npm:dev')
       const second = manager.start('p1', 'npm:dev')

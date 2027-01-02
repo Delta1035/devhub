@@ -19,7 +19,9 @@ export function createPortConflictApi({
 }: PortConflictApiDeps): Pick<DevhubApi, 'reportPortConflict'> {
   return {
     reportPortConflict: async (projectId, scriptId) => {
-      const { project, script } = await scripts.find(projectId, scriptId)
+      const { project, script, behavior } = await scripts.find(projectId, scriptId)
+      // A start that skips the check is never blocked, so the host must not claim it was (issue #220).
+      if (!behavior.checkPorts) return
       const conflicts = await portConflicts(script)
       if (conflicts.length === 0) return
       emit({

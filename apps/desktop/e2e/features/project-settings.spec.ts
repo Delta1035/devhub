@@ -51,7 +51,7 @@ test('edits .devhub.yaml in project settings and saves it to the project', async
   expect(await readConfig(dir)).toContain('hello')
 })
 
-test('start behaviour switches write the start section of the config file', async ({
+test('start behaviour follows the settings until the project overrides them', async ({
   launchDevhub,
   createProject
 }) => {
@@ -60,22 +60,41 @@ test('start behaviour switches write the start section of the config file', asyn
   })
   const { page } = await launchDevhub()
   await addProjectViaApi(page, dir)
+  const checkSwitch = page.getByRole('switch', { name: '启动前检查端口占用' })
 
   await openSettings(page, '启动行为')
-  await page.getByRole('switch', { name: '启动前检查端口占用' }).click()
+  await expect(checkSwitch).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByText('跟随设置')).toHaveCount(2)
+
+  // The machine-wide setting decides for a project that wrote nothing of its own.
+  await page.locator('header').getByRole('button', { name: '设置' }).click()
+  await page
+    .getByRole('radiogroup', { name: '启动前检查端口' })
+    .getByRole('radio', { name: '跳过' })
+    .click()
+  await page.getByRole('button', { name: '返回' }).click()
+  await openSettings(page, '启动行为')
+  await expect(checkSwitch).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByText('跟随设置')).toHaveCount(2)
+
+  // A change here is written to the config file and wins over the setting.
+  await checkSwitch.click()
+  await expect.poll(() => readConfig(dir)).toContain('checkPorts: true')
   await page.getByRole('button', { name: '停止后重新启动' }).click()
+  await expect.poll(() => readConfig(dir)).toContain('duplicate: restart')
+  await expect(page.getByText('本项目覆盖')).toHaveCount(2)
 
-  await expect.poll(() => readConfig(dir)).toContain('checkPorts: false')
-  expect(await readConfig(dir)).toContain('duplicate: restart')
+  // Following the setting again removes the override instead of writing the current value.
+  await page.getByRole('button', { name: '启动前检查端口占用恢复跟随设置' }).click()
+  await expect.poll(() => readConfig(dir)).not.toContain('checkPorts')
+  await expect(page.getByText('本项目覆盖')).toHaveCount(1)
+  await page.getByRole('button', { name: '脚本已在运行时再次启动恢复跟随设置' }).click()
+  await expect.poll(() => readConfig(dir)).not.toContain('duplicate')
 
-  // The switches show what is on disk when the page is opened again.
   await page.reload()
   await openSettings(page, '启动行为')
-  await expect(page.getByRole('switch', { name: '启动前检查端口占用' })).toHaveAttribute(
-    'aria-checked',
-    'false'
-  )
-  await expect(page.getByRole('button', { name: '停止后重新启动' })).toHaveAttribute(
+  await expect(checkSwitch).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByRole('button', { name: '提示已在运行' })).toHaveAttribute(
     'aria-pressed',
     'true'
   )

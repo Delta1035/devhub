@@ -1,6 +1,7 @@
 import type { DevhubApi } from './api'
-import type { PortConflict, Run } from './domain'
+import { resolveStartBehavior, type PortConflict, type Run } from './domain'
 import { describePortConflicts } from './ports'
+import { startBehaviorOf } from './settings'
 
 /** A script's port is taken; the UI offers to start it anyway. */
 export class PortConflictError extends Error {
@@ -31,7 +32,9 @@ export async function startScriptWithPortPolicy(
     const [settings, detected] = await Promise.all([api.getSettings(), api.listScripts(projectId)])
     const script = detected.scripts.find((entry) => entry.id === scriptId)
     const policy = script?.portConflictPolicy ?? settings.portConflictPolicy
-    if (policy === 'error' || script?.portsInferred) {
+    // Without the check the core starts the script anyway, so the client must not block it.
+    const { checkPorts } = resolveStartBehavior(startBehaviorOf(settings), detected.start)
+    if (checkPorts && (policy === 'error' || script?.portsInferred)) {
       const conflicts = await api.checkScriptPorts(projectId, scriptId)
       if (conflicts.length > 0) {
         // The host owns the notification (ADR 0040), so any client can trigger it. Reporting

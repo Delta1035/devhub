@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  defaultProjectStart,
   defaultResolvedEnv,
   type DevhubEvent,
   type PortConflict,
@@ -24,13 +23,13 @@ const script: Script = {
 }
 const conflict: PortConflict = { port: 8080, pid: 4242, processName: 'node' }
 
-function harness(conflicts: PortConflict[]) {
+function harness(conflicts: PortConflict[], checkPorts = true) {
   const events: DevhubEvent[] = []
   const find = vi.fn(async () => ({
     project,
     script,
     env: defaultResolvedEnv(),
-    start: defaultProjectStart()
+    behavior: { checkPorts, duplicate: 'error' as const }
   }))
   const api = createPortConflictApi({
     scripts: { find },
@@ -58,6 +57,12 @@ describe('createPortConflictApi', () => {
 
   it('stays silent once the port is free, whatever the client reported', async () => {
     const { events, api } = harness([])
+    await api.reportPortConflict('p1', script.id)
+    expect(events).toEqual([])
+  })
+
+  it('stays silent for a report the host would have started through anyway', async () => {
+    const { events, api } = harness([conflict], false)
     await api.reportPortConflict('p1', script.id)
     expect(events).toEqual([])
   })
