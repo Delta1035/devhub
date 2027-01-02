@@ -1,6 +1,41 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DevhubEvent } from '@devhub/shared'
-import { createRunBlockedNotifier, dedupeWindowMs } from './system-notifications'
+
+interface FakeNotificationRecord {
+  notice: { title: string; body: string }
+  show: ReturnType<typeof vi.fn>
+  emit: (event: string, ...args: unknown[]) => boolean
+}
+
+const mockState = vi.hoisted(() => ({
+  instances: [] as FakeNotificationRecord[],
+  supported: true
+}))
+
+vi.mock('electron', async () => {
+  const { EventEmitter } = await import('node:events')
+  class FakeNotification extends EventEmitter {
+    static isSupported(): boolean {
+      return mockState.supported
+    }
+    show = vi.fn()
+    constructor(readonly notice: { title: string; body: string }) {
+      super()
+      mockState.instances.push({
+        notice,
+        show: this.show,
+        emit: (event, ...args) => this.emit(event, ...args)
+      })
+    }
+  }
+  return { Notification: FakeNotification }
+})
+
+import {
+  createRunBlockedNotifier,
+  dedupeWindowMs,
+  subscribeSystemNotifications
+} from './system-notifications'
 
 const blocked = (
   overrides: Partial<Extract<DevhubEvent, { type: 'run-blocked' }>> = {}
@@ -82,5 +117,51 @@ describe('createRunBlockedNotifier', () => {
     const h = harness({ supported: false })
     h.onEvent(blocked())
     expect(h.shown).toHaveLength(0)
+  })
+})
+
+describe('subscribeSystemNotifications', () => {
+  beforeEach(() => {
+    mockState.instances.length = 0
+    mockState.supported = true
+  })
+
+  function mount(onActivate = vi.fn()) {
+    const listeners = new Set<(event: DevhubEvent) => void>()
+    const unsubscribe = vi.fn()
+    const detach = subscribeSystemNotifications((cb) => {
+      listeners.add(cb)
+      return unsubscribe
+    }, onActivate)
+    return {
+      onActivate,
+      unsubscribe,
+      detach,
+      emit: (event: DevhubEvent) => listeners.forEach((cb) => cb(event))
+    }
+  }
+
+  it('shows a native notification and forwards clicks to onActivate', () => {
+    const h = mount()
+    h.emit(blocked())
+    expect(mockState.instances).toHaveLength(1)
+    expect(mockState.instances[0]?.show).toHaveBeenCalledOnce()
+    mockState.instances[0]?.emit('click')
+    expect(h.onActivate).toHaveBeenCalledOnce()
+
+    h.detach()
+    expect(h.unsubscribe).toHaveBeenCalledOnce()
+  })
+
+  it('logs a warning when Electron fails to display the notification', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const h = mount()
+    h.emit(blocked())
+    mockState.instances[0]?.emit('failed', {}, 'toast disabled')
+    expect(warn).toHaveBeenCalledWith(
+      '[notifications] failed to show system notification:',
+      'toast disabled'
+    )
+    warn.mockRestore()
   })
 })

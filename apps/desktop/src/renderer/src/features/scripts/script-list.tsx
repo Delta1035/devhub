@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronRight, FileCode, FolderX, TriangleAlert, X } from 'lucide-react'
+import { ChevronRight, FileCode, FolderX, TriangleAlert } from 'lucide-react'
 import {
   sortScripts,
   type Project,
@@ -8,11 +8,20 @@ import {
   type ScriptSortOrder,
   type ScriptSource
 } from '@devhub/shared'
-import { Alert, AlertAction, AlertDescription, AlertTitle } from '@renderer/components/ui/alert'
+import { Alert, AlertDescription, AlertTitle } from '@renderer/components/ui/alert'
 import { Button } from '@renderer/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@renderer/components/ui/dialog'
 import { Skeleton } from '@renderer/components/ui/skeleton'
 import { useActiveGroups } from '@renderer/features/groups/use-active-groups'
 import { useRuns } from '@renderer/features/runs/use-runs'
+import { toast } from '@renderer/lib/toast'
 import { ScriptGroup } from './script-group'
 import { sourceLabels } from './source-labels'
 import { useProjectScripts } from './use-scripts'
@@ -38,8 +47,9 @@ export function ScriptList({
   const scripts = useProjectScripts(project.id)
   const runs = useRuns()
   const activeGroups = useActiveGroups()
-  // `retry` is set for a taken port: the user may start the script anyway.
-  const [runError, setRunError] = useState<{ error: Error; retry?: () => void } | null>(null)
+  // Only port conflicts open a confirm dialog so the user can choose to start anyway.
+  // Other start errors use a transient toast message instead of shifting the list layout.
+  const [portConflict, setPortConflict] = useState<{ error: Error; retry: () => void } | null>(null)
 
   if (scripts.isPending) {
     return (
@@ -86,39 +96,30 @@ export function ScriptList({
 
   return (
     <div className="flex flex-col gap-4">
-      {runError && (
-        <Alert variant="destructive">
-          <TriangleAlert />
-          <AlertTitle>{runError.retry ? '端口已被占用' : '操作失败'}</AlertTitle>
-          <AlertDescription>
-            <p>{runError.error.message}</p>
-            {runError.retry && (
-              <div className="mt-2 flex gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    runError.retry?.()
-                    setRunError(null)
-                  }}
-                >
-                  仍然启动
-                </Button>
-              </div>
-            )}
-          </AlertDescription>
-          <AlertAction>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              onClick={() => setRunError(null)}
-              aria-label="关闭"
-            >
-              <X />
+      <Dialog open={portConflict !== null} onOpenChange={(open) => !open && setPortConflict(null)}>
+        <DialogContent showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <TriangleAlert className="size-4 shrink-0" />
+              端口已被占用
+            </DialogTitle>
+            <DialogDescription>{portConflict?.error.message}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPortConflict(null)}>
+              关闭
             </Button>
-          </AlertAction>
-        </Alert>
-      )}
+            <Button
+              onClick={() => {
+                portConflict?.retry()
+                setPortConflict(null)
+              }}
+            >
+              仍然启动
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {warnings.length > 0 && (
         <Alert>
@@ -164,7 +165,10 @@ export function ScriptList({
             scripts={sortedScripts}
             runs={runs.data ?? []}
             activeGroups={activeGroups}
-            onRunError={(error, retry) => setRunError({ error, retry })}
+            onRunError={(error, retry) => {
+              if (retry) setPortConflict({ error, retry })
+              else toast.error(error.message)
+            }}
             onRunStarted={onRunStarted}
             onViewTerminal={onViewTerminal}
             onOpenSettings={onOpenSettings}

@@ -33,6 +33,10 @@ export function createRunBlockedNotifier(
   }
 }
 
+// Keep live Notification instances referenced until they settle; otherwise GC can drop the
+// click listener before the user interacts with the toast on Windows/Linux.
+const activeNotifications = new Set<Notification>()
+
 /** Mounts the notifier on the core event stream; returns a function that detaches it again. */
 export function subscribeSystemNotifications(
   subscribe: (listener: (event: DevhubEvent) => void) => () => void,
@@ -42,7 +46,19 @@ export function subscribeSystemNotifications(
     isSupported: () => Notification.isSupported(),
     show: (notice, onClick) => {
       const notification = new Notification(notice)
-      notification.once('click', onClick)
+      activeNotifications.add(notification)
+      const release = (): void => {
+        activeNotifications.delete(notification)
+      }
+      notification.once('click', () => {
+        release()
+        onClick()
+      })
+      notification.once('close', release)
+      notification.once('failed', (_event, error) => {
+        release()
+        console.warn('[notifications] failed to show system notification:', error)
+      })
       notification.show()
     },
     onActivate
