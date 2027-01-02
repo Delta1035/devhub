@@ -123,7 +123,7 @@ test('filters project run history by time range', async ({
   )
 
   const { page } = await launchDevhub()
-  await page.getByRole('button', { name: /运行历史/ }).click()
+  await page.getByRole('button', { name: /^运行历史/ }).click()
   const rangeGroup = page.getByRole('group', { name: '按时间范围筛选' })
   const rows = page.locator('table tbody tr')
 
