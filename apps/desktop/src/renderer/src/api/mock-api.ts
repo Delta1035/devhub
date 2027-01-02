@@ -148,6 +148,10 @@ export function createMockApi(): DevhubApi {
       void scriptId
       return []
     },
+    async reportPortConflict(projectId: string, scriptId: string): Promise<void> {
+      void projectId
+      void scriptId
+    },
     async listShells(): Promise<ShellInfo[]> {
       return [
         { id: 'pwsh', name: 'PowerShell' },

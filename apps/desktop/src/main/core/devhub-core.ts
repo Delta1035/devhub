@@ -59,6 +59,7 @@ import {
 import { withCustomShells } from './shells/custom-shells'
 import { createGroupApi } from './api/group-api'
 import { createLocalApi } from './api/local-api'
+import { createPortConflictApi } from './api/port-conflict-api'
 import { createRepositoryApi } from './api/repository-api'
 import { createRepositoryService } from './repositories/repository-service'
 import { createRepositoryStateStore } from './repositories/repository-store'
@@ -367,6 +368,7 @@ export function createDevhubCore(env: CoreEnvironment): DevhubCore {
     startScript: (projectId, scriptId, options) => runs.start(projectId, scriptId, options),
     checkScriptPorts: async (projectId, scriptId) =>
       portConflicts((await scripts.find(projectId, scriptId)).script),
+    ...createPortConflictApi({ scripts, portConflicts, emit: (event) => events.emit(event) }),
     listShells: async () => (await shells.list()).map(({ id, name }) => ({ id, name })),
     startShell: (projectId, shellId) => runs.startShell(projectId, shellId),
     stopRun: (runId) => runs.stop(runId),

@@ -23,14 +23,14 @@ export function ToggleSwitch({
       disabled={disabled}
       onClick={() => onCheckedChange(!checked)}
       className={cn(
-        'relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
-        checked ? 'bg-primary' : 'bg-secondary'
+        'relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
+        checked ? 'bg-primary' : 'bg-input'
       )}
     >
       <span
         className={cn(
-          'pointer-events-none block size-3.5 rounded-full shadow-sm transition-transform',
-          checked ? 'translate-x-4 bg-[#06130D]' : 'translate-x-0.5 bg-muted-foreground'
+          'pointer-events-none block size-4 rounded-full bg-background shadow-lg ring-1 ring-foreground/10 transition-transform',
+          checked ? 'translate-x-4' : 'translate-x-0'
         )}
       />
     </button>

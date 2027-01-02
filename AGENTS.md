@@ -9,6 +9,7 @@ DevHub 是一个桌面客户端：自动发现本地项目中的脚本（npm / m
 任务与进度在 GitHub Issues 中管理（ADR 0021，看板 DevHub Roadmap）。一个 issue 是一个小任务，按 milestone 归入阶段。
 
 1. 非琐碎任务先给出方案，确认后再写代码。一次只做一个小任务（一个 issue）；没有 issue 的非琐碎任务，先建 issue（模板「开发任务」）。
+   - **工作区隔离（避免串分支/冲突）**：开始修改文件前先用 `git status`（必要时 `git worktree list`）检查当前分支。若发现存在与当前任务无关的未提交改动，或当前分支正用于另一项未完成任务：不要擅自 `stash`、`restore`、`reset`、`clean` 或混同提交原有改动；先向用户说明观察到的改动，并建议将当前任务拆到独立 `git worktree` 中执行（确认后再创建，用户已明确授权时可直接执行）。优先复用已有且对应的 worktree；新建时放到仓库目录之外（如工具约定的 worktree 目录或同级目录），基于最新的 `origin/main` 切新分支（`git fetch origin main`），不要从无关功能分支直接派生（若当前任务依赖原有改动，先与用户确认基线）。进入新 worktree 后注意补齐依赖/本地配置（如 `pnpm install`）并留意 dev/E2E 端口冲突；任务合并后提醒或协助清理该 worktree。
 2. 完成标准：issue 的验收标准全部满足，且 `pnpm check` 全部通过（格式、lint、类型、测试）。不通过不算完成。改动 UI、IPC/preload 或进程管理时，还要跑 `pnpm e2e`（构建后用 Playwright 驱动真实应用，约 30 秒；CI 每次都跑）。
 3. 新增或修改核心逻辑（`apps/desktop/src/main/core/`、`packages/shared/` 以及 renderer 独立业务逻辑）必须同时写测试。
 4. 任务结束时在 issue 下评论验证结果（跑了哪些检查、结果、未验证的部分），由完成提交的 `Closes #n` 关闭。阶段、进行中的 issue 或已知问题变化时更新 `docs/PROGRESS.md`；改变了结构或约定则同步更新 `docs/ARCHITECTURE.md`。

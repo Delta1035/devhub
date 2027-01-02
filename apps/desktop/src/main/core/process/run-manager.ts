@@ -205,6 +205,14 @@ export function createRunManager({
           )
           const conflicts = await portConflicts(script)
           if (conflicts.length > 0) {
+            emit({
+              type: 'run-blocked',
+              reason: 'port-release-failed',
+              projectId: project.id,
+              scriptId: script.id,
+              scriptName: script.name,
+              conflicts
+            })
             throw new DevhubError(
               'PORT_RELEASE_FAILED',
               `端口释放失败：${describePortConflicts(conflicts)}`
@@ -224,6 +232,14 @@ export function createRunManager({
             }
           }
           if (conflicts.length > 0) {
+            emit({
+              type: 'run-blocked',
+              reason: 'port-conflict',
+              projectId: project.id,
+              scriptId: script.id,
+              scriptName: script.name,
+              conflicts
+            })
             throw new DevhubError(
               'PORT_IN_USE',
               `无法启动 ${script.name}：${describePortConflicts(conflicts)}`

@@ -18,7 +18,7 @@ export interface StartScriptInput {
 
 type StartScriptApi = Pick<
   DevhubApi,
-  'startScript' | 'checkScriptPorts' | 'getSettings' | 'listScripts'
+  'startScript' | 'checkScriptPorts' | 'reportPortConflict' | 'getSettings' | 'listScripts'
 >
 
 /** Reads the current policy so the UI cannot prevent the core from releasing a port. */
@@ -33,7 +33,12 @@ export async function startScriptWithPortPolicy(
     const policy = script?.portConflictPolicy ?? settings.portConflictPolicy
     if (policy === 'error' || script?.portsInferred) {
       const conflicts = await api.checkScriptPorts(projectId, scriptId)
-      if (conflicts.length > 0) throw new PortConflictError(conflicts)
+      if (conflicts.length > 0) {
+        // The host owns the notification (ADR 0040), so any client can trigger it. Reporting
+        // must never change what the user sees: the inline alert already carries the conflicts.
+        void api.reportPortConflict(projectId, scriptId).catch(() => undefined)
+        throw new PortConflictError(conflicts)
+      }
     }
   }
   return api.startScript(projectId, scriptId, { ignorePortConflicts })
